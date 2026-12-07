@@ -74,6 +74,8 @@
   .acc { display:flex; align-items:center; gap:8px; border-top:1px solid var(--borde); padding:8px 0; margin-top:6px; }
   .acc .info { flex:1; min-width:0; font-size:15px; }
   .acc input.num { width:80px; flex:none; font-size:18px; padding:8px; }
+  .obra .lado { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
+  .papelera { border:1px solid var(--borde); background:#fff; border-radius:10px; font-size:18px; padding:6px 10px; line-height:1; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -134,23 +136,57 @@ function ir(p, extra = {}) { vista = {p, ...extra}; pintar(); window.scrollTo(0,
 
 function pintar() {
   $("#b-volver").hidden = vista.p === "lista";
+  if (!(localStorage.getItem(QUIEN) || "").trim()) return pintarBienvenida();
   ({lista: pintarLista, obra: pintarObra, hueco: pintarHueco})[vista.p]();
+}
+
+// El nombre de quien mide se pide una vez, al abrir la app por primera vez, y se queda para siempre
+// (07-12-2026, Valentín: «que el nombre de quien toma las medidas se ponga cuando se instala la app. y que se quede para siempre»)
+function pintarBienvenida() {
+  $("#titulo").textContent = "Medidas Polco";
+  $("#b-volver").hidden = true;
+  $("#pantalla").innerHTML =
+    `<div class="tarjeta"><h3 style="margin:0 0 6px">👋 Bienvenido</h3>
+       <p class="gris" style="margin:0">Antes de empezar: ¿quién toma las medidas con este móvil? Se pone una sola vez y sale en cada presupuesto como «Hecha por».</p>
+       <label>Tu nombre</label><input id="quien" autocomplete="name" placeholder="Por ejemplo: Gustavo"></div>`;
+  $("#abajo").innerHTML = `<button class="boton amarillo" id="b-quien">✔ Guardar y empezar</button>`;
+  const listo = () => {
+    const n = $("#quien").value.trim();
+    if (!n) { alert("Escribe tu nombre."); $("#quien").focus(); return; }
+    localStorage.setItem(QUIEN, n);
+    try { navigator.storage?.persist?.(); } catch {}  // que el móvil no borre lo guardado
+    ir("lista");
+  };
+  $("#b-quien").onclick = listo;
+  $("#quien").onkeydown = e => { if (e.key === "Enter") listo(); };
+  setTimeout(() => $("#quien")?.focus(), 50);
 }
 
 function pintarLista() {
   $("#titulo").textContent = "Medidas Polco";
   const quien = localStorage.getItem(QUIEN) || "";
   $("#pantalla").innerHTML =
-    `<div class="tarjeta"><label style="margin-top:0">¿Quién toma las medidas?</label>
-       <input id="quien" value="${esc(quien)}" placeholder="Tu nombre (sale en el presupuesto como «Hecha por»)"></div>` +
+    `<p class="gris" style="margin:2px 4px 10px">Medidas de <b>${esc(quien)}</b> · <a href="#" id="b-cambiar-quien" style="color:var(--suave)">cambiar</a></p>` +
     (obras.length ? obras.slice().sort((a, b) => b.creada.localeCompare(a.creada)).map(o => {
       const marca = !o.enviada ? `<span class="marca">Sin enviar</span>` :
         o.cambiada ? `<span class="marca cambiada">Cambiada: envíala otra vez</span>` : `<span class="marca enviada">✔ Enviada</span>`;
       return `<div class="tarjeta obra" data-obra="${esc(o.id)}"><div class="info"><b>${esc(o.cliente.nombre || "Sin nombre")}</b>
-        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} hueco${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div>${marca}</div>`;
+        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} hueco${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div><div class="lado">${marca}<button type="button" class="papelera" data-borrar="${esc(o.id)}" aria-label="Borrar esta obra">🗑</button></div></div>`;
     }).join("") : `<div class="vacio">📏<br>Aún no hay obras en este móvil.<br>Pulsa «Obra nueva» para empezar.</div>`);
   $("#abajo").innerHTML = `<button class="boton amarillo" id="b-nueva">＋ Obra nueva</button>`;
-  $("#quien").onchange = e => localStorage.setItem(QUIEN, e.target.value.trim());
+  $("#b-cambiar-quien").onclick = e => {
+    e.preventDefault();
+    const n = prompt("¿Quién toma las medidas con este móvil?", quien);
+    if (n && n.trim()) { localStorage.setItem(QUIEN, n.trim()); pintar(); }
+  };
+  // borrar una obra desde la lista (07-12-2026, Valentín: «que se puedan eliminar … poner un boton»)
+  document.querySelectorAll("[data-borrar]").forEach(b => b.onclick = e => {
+    e.stopPropagation();
+    const o = obras.find(x => x.id === b.dataset.borrar); if (!o) return;
+    if (!confirm(`¿Borrar la obra «${o.cliente.nombre || "sin nombre"}» de este móvil?` +
+                 (o.enviada && !o.cambiada ? "" : "\n\nOJO: " + (o.enviada ? "tiene cambios que no has enviado." : "aún no la has enviado al ordenador.")))) return;
+    obras = obras.filter(x => x !== o); guardar(); pintar();
+  });
   $("#b-nueva").onclick = () => {
     const o = {id: "m" + Date.now(), creada: new Date().toISOString(), cliente: {nombre: "", telefono: "", direccion: ""},
                notas: "", huecos: [], enviada: null};
