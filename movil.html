@@ -76,6 +76,8 @@
   .acc input.num { width:80px; flex:none; font-size:18px; padding:8px; }
   .obra .lado { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
   .papelera { border:1px solid var(--borde); background:#fff; border-radius:10px; font-size:18px; padding:6px 10px; line-height:1; }
+  .tarjeta.dibujo { padding:8px; text-align:center; position:sticky; top:calc(56px + env(safe-area-inset-top)); z-index:3; box-shadow:0 2px 6px #0001; }
+  .tarjeta.dibujo svg { max-width:100%; height:auto; max-height:28vh; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -84,10 +86,13 @@
 <main id="pantalla"></main>
 <div class="abajo" id="abajo"></div>
 
+<!-- el dibujo, el mismo que el del ordenador (lo saca movil.dibujo_js de index.html; 07-12-2026) -->
+<script src="movil_dibujo.js"></script>
 <script>
 "use strict";
 const GUARDA = "polco_obras_movil", QUIEN = "polco_quien_mide";
 let DATOS = null, obras = [], vista = {p: "lista"};
+let actual = null;  // el hueco que se dibuja (lo usa el dibujo del ordenador para enseñar los tapajuntas que no lleva)
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const CATEGORIAS = [  // las mismas del programa del ordenador: [clave, botón, clases, título, lleva cristal, lleva piezas]
@@ -320,7 +325,8 @@ function pintarHueco() {
     const cab = txt => `<h3 class="paso"><span class="n">${++paso}</span>${esc(txt)}</h3>`;
     let html = `<div class="tarjeta"><div class="cats" id="cats">` +
       CATEGORIAS.filter(c => DATOS.tipos.some(x => c[2].includes(x.clase))).map(c =>
-        `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("") + `</div></div>`;
+        `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("") + `</div></div>` +
+      (clave === "herrajes" ? "" : `<div class="tarjeta dibujo" id="dib"></div>`);
     // 1 · ventana o puerta
     html += `<div class="tarjeta">${cab(titulo)}` +
       (series.length > 1 || clave !== "herrajes" ? `<label>Serie</label><select data-k="serie">${opc(series.map(s => [s, s]), t.serie)}</select>` : "") +
@@ -391,9 +397,21 @@ function pintarHueco() {
     const y = window.scrollY;
     $("#pantalla").innerHTML = html;
     window.scrollTo(0, y);
+    pintarDibujo();
     eventos();
   };
 
+  // Dibujo como en el ordenador (07-12-2026, Valentín: «no se ve el dibujo en lo que voy haciendo en la app del movil»):
+  // se rehace con cada número que se escribe
+  const pintarDibujo = () => {
+    const caja = $("#dib"); if (!caja) return;
+    const t = tipoDe(h.tipo);
+    actual = {...h.medidas, bisagras: h.bisagras, manecilla: h.manecilla, tapajuntas: h.tapajuntas, enmarcado: h.enmarcado};
+    const anexos = (h.anexos || []).filter(a => tipoDe(a.tipo)).map(a => ({tipo: tipoDe(a.tipo), m: a, donde: a.donde, junto: a.junto, alinear: a.alinear}));
+    let svg = "";
+    try { svg = dibujo(t, actual, Math.min(560, caja.clientWidth || 340), anexos); } catch (e) { svg = ""; }
+    caja.innerHTML = svg || `<div class="gris" style="text-align:center;padding:14px 0">Pon el ancho y el alto para ver el dibujo</div>`;
+  };
   const nuevaPieza = () => {
     const ref = h.anexos.length ? h.anexos[h.anexos.length - 1] : h.medidas, t = tipoDe(h.tipo);
     const tipo = tipoDe(t.serie + "-P1") ? t.serie + "-P1" : h.tipo, puerta = tipoDe(tipo).clase === "puerta" || /-P\d/.test(tipo);
@@ -441,8 +459,8 @@ function pintarHueco() {
       dibujar();
     });
     document.querySelectorAll("[data-k]").forEach(el => {
-      el.oninput = () => { if (el.tagName !== "SELECT" && el.type !== "checkbox") poner(el.dataset.k, el); };
-      el.onchange = () => { if (poner(el.dataset.k, el)) dibujar(); };
+      el.oninput = () => { if (el.tagName !== "SELECT" && el.type !== "checkbox") { poner(el.dataset.k, el); pintarDibujo(); } };
+      el.onchange = () => { if (poner(el.dataset.k, el)) dibujar(); else pintarDibujo(); };
     });
     document.querySelectorAll("[data-quitar-anexo]").forEach(b => b.onclick = () => {
       const n = +b.dataset.quitarAnexo + 1, quitada = h.anexos[n - 1];
