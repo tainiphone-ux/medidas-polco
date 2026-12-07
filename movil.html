@@ -77,6 +77,8 @@
   .obra .lado { display:flex; flex-direction:column; align-items:flex-end; gap:8px; }
   .papelera { border:1px solid var(--borde); background:#fff; border-radius:10px; font-size:18px; padding:6px 10px; line-height:1; }
   .tarjeta.dibujo { padding:8px; text-align:center; position:sticky; top:calc(56px + env(safe-area-inset-top)); z-index:3; box-shadow:0 2px 6px #0001; }
+  .num-tj { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#34495e; color:#fff; font-size:13px; font-weight:700; }
+  .num-tj.no { background:#fff; color:#34495e; border:1px solid #34495e; }
   .tarjeta.dibujo svg { max-width:100%; height:auto; max-height:28vh; }
   [hidden] { display:none !important; }
 </style>
@@ -193,7 +195,7 @@ function pintarLista() {
     obras = obras.filter(x => x !== o); guardar(); pintar();
   });
   $("#b-nueva").onclick = () => {
-    const o = {id: "m" + Date.now(), creada: new Date().toISOString(), cliente: {nombre: "", telefono: "", direccion: ""},
+    const o = {id: "m" + Date.now(), creada: new Date().toISOString(), cliente: {nombre: "", telefono: "", correo: "", direccion: ""},
                notas: "", huecos: [], enviada: null};
     obras.push(o); guardar(); ir("obra", {id: o.id});
   };
@@ -206,6 +208,7 @@ function pintarObra() {
   $("#pantalla").innerHTML =
     `<div class="tarjeta"><label style="margin-top:0">Cliente</label><input id="c-nombre" value="${esc(o.cliente.nombre)}" placeholder="Nombre y apellidos">
       <label>Teléfono</label><input id="c-telefono" type="tel" value="${esc(o.cliente.telefono)}">
+      <label>Correo electrónico</label><input id="c-correo" type="email" inputmode="email" autocapitalize="off" autocomplete="email" value="${esc(o.cliente.correo || "")}" placeholder="para mandarle el presupuesto">
       <label>Dirección de la obra</label><input id="c-direccion" value="${esc(o.cliente.direccion)}">
       <label>Notas de la obra</label><textarea id="c-notas" placeholder="Lo que haya que recordar">${esc(o.notas)}</textarea></div>` +
     `<div class="tarjeta"><b>Huecos medidos (${o.huecos.length})</b>` +
@@ -220,11 +223,11 @@ function pintarObra() {
     `<button class="boton rojo" id="b-borrar">🗑 Borrar esta obra del móvil</button>`;
   $("#abajo").innerHTML = `<button class="boton verde" id="b-enviar">📤 Enviar al ordenador</button>`;
   const cambio = () => {
-    o.cliente = {nombre: $("#c-nombre").value.trim(), telefono: $("#c-telefono").value.trim(), direccion: $("#c-direccion").value.trim()};
+    o.cliente = {nombre: $("#c-nombre").value.trim(), telefono: $("#c-telefono").value.trim(), correo: $("#c-correo").value.trim(), direccion: $("#c-direccion").value.trim()};
     o.notas = $("#c-notas").value; if (o.enviada) o.cambiada = true; guardar();
     $("#titulo").textContent = o.cliente.nombre || "Obra nueva";
   };
-  ["#c-nombre", "#c-telefono", "#c-direccion", "#c-notas"].forEach(s => $(s).oninput = cambio);
+  ["#c-nombre", "#c-telefono", "#c-correo", "#c-direccion", "#c-notas"].forEach(s => $(s).oninput = cambio);
   $("#b-hueco").onclick = () => ir("hueco", {id: o.id, i: -1});
   document.querySelectorAll("[data-hueco]").forEach(d => d.onclick = () => ir("hueco", {id: o.id, i: +d.dataset.hueco}));
   $("#b-borrar").onclick = () => {
@@ -370,7 +373,11 @@ function pintarHueco() {
           html += `<div class="anexo"><div class="anexo-cab"><b>Tapajuntas</b><button type="button" class="quitar" id="b-quitar-tj">✕ Quitar</button></div>` +
             `<label>Perfil</label><select data-k="tj.perfil">${opc((DATOS.tapajuntas || []).map(x => [x.codigo, `${x.codigo} · ${x.nombre}`]), tj.perfil)}</select>` +
             `<label>Por</label><select data-k="tj.cara">${opc([["exterior", "fuera"], ["interior", "dentro"], ["dos", "fuera y dentro"]], tj.cara)}</select>` +
-            `<label>Lados que lleva</label><div class="casillas">${LADOS.map(([k, n]) => `<label class="casilla"><input type="checkbox" data-k="tj.lado.${k}"${tj.lados.includes(k) ? " checked" : ""}> ${n}</label>`).join("")}</div></div>`;
+            // cuáles lleva, por los números del dibujo, como en el ordenador (07-12-2026, Valentín: «mira como salen los tapajuntas»)
+            `<label>Cuáles lleva <span style="font-weight:400">(los números del dibujo; también puedes pulsar el número en el dibujo)</span></label>` +
+            `<div class="casillas">${tramosHueco().map(x => `<label class="casilla"><input type="checkbox" data-k="tj.n.${x.n}"${x.activo ? " checked" : ""}> ` +
+              `<span class="num-tj${x.activo ? "" : " no"}">${x.n}</span> ${x.lado} <span class="gris">(${mm(x.largo)})</span></label>`).join("") ||
+              `<span class="gris">Pon primero las medidas</span>`}</div></div>`;
         } else html += `<button type="button" class="boton claro" id="b-tj">＋ Añadir tapajuntas</button>`;
       }
       if (h.enmarcado) {
@@ -403,6 +410,28 @@ function pintarHueco() {
 
   // Dibujo como en el ordenador (07-12-2026, Valentín: «no se ve el dibujo en lo que voy haciendo en la app del movil»):
   // se rehace con cada número que se escribe
+  // Tramos del tapajuntas numerados como en el dibujo; los de antes (por lados) pasan a números quitados, como el ordenador
+  const piezasHueco = () => colocar(tipoDe(h.tipo), {...h.medidas}, (h.anexos || []).filter(a => tipoDe(a.tipo))
+    .map(a => ({tipo: tipoDe(a.tipo), m: a, donde: a.donde, junto: a.junto, alinear: a.alinear}))).piezas;
+  const tramosHueco = () => {
+    const tj = h.tapajuntas; if (!tj) return [];
+    let tramos = [];
+    try {
+      const ver = () => tramosTJ(piezasHueco(), ladosTJ({tapajuntas: tj}));
+      tramos = ver();
+      if (Array.isArray(tj.lados) && tj.lados.length < 4) {
+        tj.quitados = unicos([...(tj.quitados || []), ...tramos.filter(x => !tj.lados.includes(x.lado)).map(x => x.n)]);
+        tj.lados = LADOS.map(([q]) => q); tramos = ver();
+      }
+    } catch (e) { tramos = []; }
+    return tramos.filter(x => x.largo > 0);
+  };
+  const ponerTramo = (n, poner) => {
+    const tj = h.tapajuntas; if (!tj) return;
+    const q = new Set((tj.quitados || []).map(Number));
+    if (poner) q.delete(n); else q.add(n);
+    tj.quitados = [...q].sort((a, b) => a - b);
+  };
   const pintarDibujo = () => {
     const caja = $("#dib"); if (!caja) return;
     const t = tipoDe(h.tipo);
@@ -411,6 +440,11 @@ function pintarHueco() {
     let svg = "";
     try { svg = dibujo(t, actual, Math.min(560, caja.clientWidth || 340), anexos); } catch (e) { svg = ""; }
     caja.innerHTML = svg || `<div class="gris" style="text-align:center;padding:14px 0">Pon el ancho y el alto para ver el dibujo</div>`;
+    caja.onclick = e => {  // pulsar un número del tapajuntas en el dibujo lo quita o lo pone
+      const g = e.target.closest("[data-tj-n]"); if (!g || !h.tapajuntas) return;
+      const n = +g.dataset.tjN;
+      ponerTramo(n, (h.tapajuntas.quitados || []).map(Number).includes(n)); dibujar();
+    };
   };
   const nuevaPieza = () => {
     const ref = h.anexos.length ? h.anexos[h.anexos.length - 1] : h.medidas, t = tipoDe(h.tipo);
@@ -430,6 +464,7 @@ function pintarHueco() {
     if (["color", "cojinete", "junquillo", "apertura", "bisagras", "manecilla", "abre", "herrajes_auto"].includes(k)) { h[k] = v; return false; }
     if (k.startsWith("cri-")) { h.cristal = leerCristal(h.cristal, k, v); return true; }
     if ((m = k.match(/^acc\.(\d+)$/))) { h.accesorios[+m[1]].cantidad = Math.max(0, +String(v).replace(",", ".") || 0); return false; }
+    if ((m = k.match(/^tj\.n\.(\d+)$/))) { ponerTramo(+m[1], v); return true; }
     if ((m = k.match(/^(tj|en)\.lado\.(\w+)$/))) {
       const x = m[1] === "tj" ? h.tapajuntas : h.enmarcado, l = new Set(x.lados);
       v ? l.add(m[2]) : l.delete(m[2]); x.lados = LADOS.map(([q]) => q).filter(q => l.has(q)); return false;
@@ -460,7 +495,8 @@ function pintarHueco() {
     });
     document.querySelectorAll("[data-k]").forEach(el => {
       el.oninput = () => { if (el.tagName !== "SELECT" && el.type !== "checkbox") { poner(el.dataset.k, el); pintarDibujo(); } };
-      el.onchange = () => { if (poner(el.dataset.k, el)) dibujar(); else pintarDibujo(); };
+      // con tapajuntas, al acabar de escribir una medida se rehace la lista de números (cambian los tramos)
+      el.onchange = () => { if (poner(el.dataset.k, el) || (h.tapajuntas && /(^|\.)m\./.test(el.dataset.k))) dibujar(); else pintarDibujo(); };
     });
     document.querySelectorAll("[data-quitar-anexo]").forEach(b => b.onclick = () => {
       const n = +b.dataset.quitarAnexo + 1, quitada = h.anexos[n - 1];
