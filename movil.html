@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<!-- Tomar medidas con el móvil (06-12-2026, Valentín: opción 2, «a través de la carpeta común de la nube»).
+     Funciona sin internet: las obras se guardan en el propio móvil. «Enviar al ordenador» crea un archivo
+     .json y abre el menú de compartir del móvil para guardarlo en la carpeta «Obras del móvil» de la nube
+     (Google Drive, OneDrive…). El programa del ordenador las recoge solo y las pone en «Presupuestos guardados».
+     Los datos de los tipos salen de «movil_datos.json» (lo da el programa o herramientas/crear_pagina_movil.py). -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f5c400">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Medidas Polco">
+<link rel="manifest" href="movil_manifest.json">
+<link rel="icon" href="icono_polco_180.png">
+<!-- icono cuadrado con fondo blanco: el iPhone pone negro lo transparente y deforma lo que no es cuadrado (07-12-2026) -->
+<link rel="apple-touch-icon" href="icono_polco_180.png">
+<title>Medidas Polco</title>
+<style>
+  :root { --amarillo:#f5c400; --fondo:#f1f4f8; --borde:#d8dfe8; --texto:#1f2a37; --suave:#6b7685; --verde:#1f8a5b; --rojo:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--texto); background:var(--fondo);
+         padding-bottom:calc(90px + env(safe-area-inset-bottom)); }
+  header { background:var(--amarillo); padding:calc(10px + env(safe-area-inset-top)) 14px 10px; display:flex; align-items:center; gap:10px;
+           position:sticky; top:0; z-index:5; box-shadow:0 1px 4px #0002; }
+  header img { height:34px; }
+  header h1 { font-size:19px; margin:0; flex:1; }
+  header button { background:#fff8; border:0; font-size:16px; padding:8px 12px; border-radius:10px; }
+  main { padding:12px; max-width:640px; margin:0 auto; }
+  .tarjeta { background:#fff; border:1px solid var(--borde); border-radius:14px; padding:14px; margin-bottom:12px; }
+  label { display:block; font-size:14px; color:var(--suave); margin:10px 0 4px; }
+  input, select, textarea { width:100%; font:inherit; padding:11px 12px; border:1px solid var(--borde); border-radius:10px; background:#fff; color:var(--texto); }
+  textarea { min-height:70px; }
+  input.num { font-size:22px; font-weight:600; text-align:center; }
+  .fila { display:flex; gap:10px; } .fila > * { flex:1; min-width:0; }
+  button { font:inherit; cursor:pointer; }
+  .boton { display:block; width:100%; padding:14px; border:0; border-radius:12px; background:var(--texto); color:#fff; font-weight:600; margin-top:10px; }
+  .boton.amarillo { background:var(--amarillo); color:var(--texto); }
+  .boton.verde { background:var(--verde); }
+  .boton.claro { background:#fff; color:var(--texto); border:1px solid var(--borde); }
+  .boton.rojo { background:#fff; color:var(--rojo); border:1px solid var(--rojo); }
+  .gris { color:var(--suave); font-size:14px; }
+  .obra { display:flex; align-items:center; gap:10px; }
+  .obra .info { flex:1; min-width:0; }
+  .obra b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .marca { font-size:12px; padding:3px 8px; border-radius:20px; background:#eef2f6; color:var(--suave); white-space:nowrap; }
+  .marca.enviada { background:#e3f4ec; color:var(--verde); }
+  .marca.cambiada { background:#fff4cc; color:#8a6d00; }
+  .hueco { display:flex; gap:10px; align-items:center; border-top:1px solid var(--borde); padding:10px 0; }
+  .hueco:first-of-type { border-top:0; }
+  .hueco .n { width:30px; height:30px; border-radius:50%; background:var(--amarillo); display:grid; place-items:center; font-weight:700; flex:none; }
+  .hueco .info { flex:1; min-width:0; }
+  .medida { font-size:20px; font-weight:700; }
+  .cats { display:flex; flex-wrap:wrap; gap:6px; }
+  .cats button { border:1px solid var(--borde); background:#fff; border-radius:20px; padding:8px 12px; font-size:15px; }
+  .cats button.activa { background:var(--amarillo); border-color:var(--amarillo); font-weight:600; }
+  .abajo { position:fixed; left:0; right:0; bottom:0; background:#fffe; border-top:1px solid var(--borde);
+           padding:8px 12px calc(8px + env(safe-area-inset-bottom)); display:flex; gap:10px; z-index:5; }
+  .abajo .boton { margin:0; }
+  .aviso { background:#fff4cc; border-radius:12px; padding:12px; font-size:15px; margin-bottom:12px; }
+  .vacio { text-align:center; color:var(--suave); padding:30px 10px; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><img src="logo_polco_amarillo.png" alt=""><h1 id="titulo">Medidas Polco</h1><button id="b-volver" hidden>‹ Volver</button></header>
+<main id="pantalla"></main>
+<div class="abajo" id="abajo"></div>
+
+<script>
+"use strict";
+const GUARDA = "polco_obras_movil", QUIEN = "polco_quien_mide";
+let DATOS = null, obras = [], vista = {p: "lista"};
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const CATEGORIAS = [  // las mismas del programa del ordenador
+  ["ventanas", "🪟 Ventanas y puertas", ["ventana", "puerta", "corredera", "fijo", "vaivén"]],
+  ["mosquiteras", "🦟 Mosquiteras", ["mosquitero"]],
+  ["persianas", "Persianas", ["persiana"]],
+  ["barandillas", "Barandillas", ["barandilla"]],
+  ["rejas", "Rejas", ["reja"]],
+  ["techos", "Techos", ["techo"]],
+  ["precercos", "Precercos", ["precerco"]],
+  ["remates", "Remates y forros", ["remate"]],
+  ["enmarcados", "Enmarcados de tubo", ["enmarcado"]],
+  ["cristales", "Cristal", ["cristal"]],  // cristal suelto (cambio o rotura), 07-12-2026
+];
+// Orden de las series de Gustavo (07-12-2026), como en el programa del ordenador
+const SERIES_PREFERIDAS = ["AL14", "AL15", "ALB2", "AL7", "AL9", "AL16", "AL29", "AL13", "AL67RPT", "AL19RPT"];
+const ordenSeries = l => [...SERIES_PREFERIDAS.filter(x => l.includes(x)), ...l.filter(x => !SERIES_PREFERIDAS.includes(x))];
+const primerTipo = clases => { const ts = DATOS.tipos.filter(t => clases.includes(t.clase));
+  const s = ordenSeries([...new Set(ts.map(t => t.serie))])[0]; return ts.find(t => t.serie === s); };
+
+function guardar() { localStorage.setItem(GUARDA, JSON.stringify(obras)); }
+function cargar() { try { obras = JSON.parse(localStorage.getItem(GUARDA) || "[]"); } catch { obras = []; } }
+const tipoDe = c => DATOS.tipos.find(t => t.codigo === c);
+const catDe = t => (t && CATEGORIAS.find(c => c[2].includes(t.clase))) || CATEGORIAS[0];
+function nombresMedidas(t) {
+  const n = {B: "Ancho (mm)", A: "Alto (mm)", A1: "Alto del fijo de arriba A1 (mm)", B1: "Ancho del fijo B1 (mm)", N: "Nº de hojas"};
+  if (t?.clase === "techo") Object.assign(n, {A: "Salida (mm)", B: "Ancho del frente (mm)"});
+  if (t?.clase === "barandilla") Object.assign(n, {B: "Largo (mm)", D: "Desnivel de la escalera (mm)", C: "Alto del panel de cojinete (mm)"});
+  if (t?.clase === "persiana") Object.assign(n, {A: "Alto con el cajón (mm)", B: "Ancho con las guías (mm)"});
+  if (t?.clase === "cristal") Object.assign(n, {A: "Alto del cristal (mm)", B: "Ancho del cristal (mm)"});
+  return n;
+}
+const medidasDe = t => ["B", "A", ...(t ? t.medidas.filter(x => x !== "A" && x !== "B") : [])];
+function textoMedidas(h) {
+  const t = tipoDe(h.tipo), m = h.medidas || {};
+  let s = `${m.B || "?"} × ${m.A || "?"}`;
+  for (const k of medidasDe(t).slice(2)) if (m[k]) s += ` · ${k} ${m[k]}`;
+  return s;
+}
+function fecha(iso) { const d = new Date(iso); return d.toLocaleDateString("es-ES") + " " + d.toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"}); }
+const obraActual = () => obras.find(o => o.id === vista.id);
+
+function ir(p, extra = {}) { vista = {p, ...extra}; pintar(); window.scrollTo(0, 0); }
+
+function pintar() {
+  $("#b-volver").hidden = vista.p === "lista";
+  ({lista: pintarLista, obra: pintarObra, hueco: pintarHueco})[vista.p]();
+}
+
+function pintarLista() {
+  $("#titulo").textContent = "Medidas Polco";
+  const quien = localStorage.getItem(QUIEN) || "";
+  $("#pantalla").innerHTML =
+    `<div class="tarjeta"><label style="margin-top:0">¿Quién toma las medidas?</label>
+       <input id="quien" value="${esc(quien)}" placeholder="Tu nombre (sale en el presupuesto como «Hecha por»)"></div>` +
+    (obras.length ? obras.slice().sort((a, b) => b.creada.localeCompare(a.creada)).map(o => {
+      const marca = !o.enviada ? `<span class="marca">Sin enviar</span>` :
+        o.cambiada ? `<span class="marca cambiada">Cambiada: envíala otra vez</span>` : `<span class="marca enviada">✔ Enviada</span>`;
+      return `<div class="tarjeta obra" data-obra="${esc(o.id)}"><div class="info"><b>${esc(o.cliente.nombre || "Sin nombre")}</b>
+        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} hueco${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div>${marca}</div>`;
+    }).join("") : `<div class="vacio">📏<br>Aún no hay obras en este móvil.<br>Pulsa «Obra nueva» para empezar.</div>`);
+  $("#abajo").innerHTML = `<button class="boton amarillo" id="b-nueva">＋ Obra nueva</button>`;
+  $("#quien").onchange = e => localStorage.setItem(QUIEN, e.target.value.trim());
+  $("#b-nueva").onclick = () => {
+    const o = {id: "m" + Date.now(), creada: new Date().toISOString(), cliente: {nombre: "", telefono: "", direccion: ""},
+               notas: "", huecos: [], enviada: null};
+    obras.push(o); guardar(); ir("obra", {id: o.id});
+  };
+  document.querySelectorAll("[data-obra]").forEach(d => d.onclick = () => ir("obra", {id: d.dataset.obra}));
+}
+
+function pintarObra() {
+  const o = obraActual(); if (!o) return ir("lista");
+  $("#titulo").textContent = o.cliente.nombre || "Obra nueva";
+  $("#pantalla").innerHTML =
+    `<div class="tarjeta"><label style="margin-top:0">Cliente</label><input id="c-nombre" value="${esc(o.cliente.nombre)}" placeholder="Nombre y apellidos">
+      <label>Teléfono</label><input id="c-telefono" type="tel" value="${esc(o.cliente.telefono)}">
+      <label>Dirección de la obra</label><input id="c-direccion" value="${esc(o.cliente.direccion)}">
+      <label>Notas de la obra</label><textarea id="c-notas" placeholder="Lo que haya que recordar">${esc(o.notas)}</textarea></div>` +
+    `<div class="tarjeta"><b>Huecos medidos (${o.huecos.length})</b>` +
+    (o.huecos.length ? o.huecos.map((h, i) => {
+      const t = tipoDe(h.tipo);
+      return `<div class="hueco" data-hueco="${i}"><span class="n">${i + 1}</span><div class="info">
+        <span class="medida">${esc(textoMedidas(h))}</span>${h.cantidad > 1 ? ` <b>× ${h.cantidad}</b>` : ""}<br>
+        <span class="gris">${esc(t ? t.descripcion : h.tipo)} · ${esc(h.tipo)} · ${esc(h.color)}${h.ubicacion ? " · " + esc(h.ubicacion) : ""}</span></div><span>›</span></div>`;
+    }).join("") : `<div class="vacio">Pulsa «Añadir hueco» para meter la primera medida.</div>`) +
+    `<button class="boton amarillo" id="b-hueco">＋ Añadir hueco</button></div>` +
+    (o.enviada ? `<p class="gris">Enviada el ${fecha(o.enviada)}.${o.cambiada ? " Has cambiado algo después: vuelve a enviarla." : ""}</p>` : "") +
+    `<button class="boton rojo" id="b-borrar">🗑 Borrar esta obra del móvil</button>`;
+  $("#abajo").innerHTML = `<button class="boton verde" id="b-enviar">📤 Enviar al ordenador</button>`;
+  const cambio = () => {
+    o.cliente = {nombre: $("#c-nombre").value.trim(), telefono: $("#c-telefono").value.trim(), direccion: $("#c-direccion").value.trim()};
+    o.notas = $("#c-notas").value; if (o.enviada) o.cambiada = true; guardar();
+    $("#titulo").textContent = o.cliente.nombre || "Obra nueva";
+  };
+  ["#c-nombre", "#c-telefono", "#c-direccion", "#c-notas"].forEach(s => $(s).oninput = cambio);
+  $("#b-hueco").onclick = () => ir("hueco", {id: o.id, i: -1});
+  document.querySelectorAll("[data-hueco]").forEach(d => d.onclick = () => ir("hueco", {id: o.id, i: +d.dataset.hueco}));
+  $("#b-borrar").onclick = () => {
+    if (!confirm(`¿Borrar la obra «${o.cliente.nombre || "sin nombre"}» de este móvil?` + (o.enviada ? "" : "\n\nOJO: aún no la has enviado al ordenador."))) return;
+    obras = obras.filter(x => x !== o); guardar(); ir("lista");
+  };
+  $("#b-enviar").onclick = () => enviar(o);
+}
+
+function pintarHueco() {
+  const o = obraActual(); if (!o) return ir("lista");
+  const nuevo = vista.i < 0;
+  const ultimo = o.huecos[o.huecos.length - 1];
+  const h = nuevo ? {tipo: ultimo?.tipo || "", medidas: {}, cantidad: 1, color: ultimo?.color || "BLANCO", ubicacion: "", notas: ""}
+                  : JSON.parse(JSON.stringify(o.huecos[vista.i]));
+  if (!h.tipo || !tipoDe(h.tipo)) h.tipo = primerTipo(CATEGORIAS[0][2]).codigo;  // la AL14, como en el ordenador
+  let cat = catDe(tipoDe(h.tipo));
+  $("#titulo").textContent = nuevo ? `Hueco ${o.huecos.length + 1}` : `Hueco ${vista.i + 1}`;
+  $("#pantalla").innerHTML =
+    `<div class="tarjeta"><div class="cats" id="cats"></div>
+      <label>Serie</label><select id="h-serie"></select>
+      <label>Tipo</label><select id="h-tipo"></select>
+      <div class="gris" id="h-titulo" style="margin-top:6px"></div></div>` +
+    `<div class="tarjeta"><div id="h-medidas"></div>
+      <div class="fila"><div><label>Cantidad</label><input id="h-cantidad" class="num" type="number" min="1" inputmode="numeric" value="${h.cantidad || 1}"></div>
+        <div><label>Color</label><select id="h-color"></select></div></div>
+      <label>Dónde va</label><input id="h-ubicacion" value="${esc(h.ubicacion)}" placeholder="Cocina, baño, salón…">
+      <label>Notas</label><textarea id="h-notas" placeholder="Cristal, apertura, lo que sea">${esc(h.notas)}</textarea></div>` +
+    (nuevo ? "" : `<button class="boton rojo" id="b-quitar">Quitar este hueco</button>`);
+  $("#abajo").innerHTML = `<button class="boton claro" id="b-cancelar">Cancelar</button><button class="boton amarillo" id="b-listo">✔ Guardar hueco</button>`;
+  const leerMedidas = () => document.querySelectorAll("[data-medida]").forEach(i => h.medidas[i.dataset.medida] = Math.round(+i.value || 0));
+  const pintarCats = () => {
+    const hay = c => DATOS.tipos.some(t => c[2].includes(t.clase));
+    $("#cats").innerHTML = CATEGORIAS.filter(hay).map(c => `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("");
+    document.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
+      cat = CATEGORIAS.find(c => c[0] === b.dataset.cat);
+      h.tipo = primerTipo(cat[2]).codigo;
+      pintarCats(); llenarSeries();
+    });
+  };
+  const llenarSeries = () => {
+    const series = ordenSeries([...new Set(DATOS.tipos.filter(t => cat[2].includes(t.clase)).map(t => t.serie))]);
+    $("#h-serie").innerHTML = series.map(s => `<option>${esc(s)}</option>`).join("");
+    $("#h-serie").value = tipoDe(h.tipo).serie;
+    const colores = cat[0] === "precercos" ? ["BRUTO", ...DATOS.colores.filter(c => c !== "BRUTO")] : DATOS.colores;
+    if (cat[0] === "precercos" && h.color === "BLANCO") h.color = "BRUTO";
+    if (cat[0] !== "precercos" && h.color === "BRUTO") h.color = "BLANCO";
+    $("#h-color").innerHTML = colores.map(c => `<option>${esc(c)}</option>`).join("");
+    $("#h-color").value = h.color;
+    $("#h-color").parentElement.hidden = cat[0] === "cristales";  // el cristal suelto no tiene color de perfil (07-12-2026)
+    llenarTipos();
+  };
+  const llenarTipos = () => {
+    const serie = $("#h-serie").value;
+    const tipos = DATOS.tipos.filter(t => t.serie === serie && cat[2].includes(t.clase));
+    $("#h-tipo").innerHTML = tipos.map(t => `<option value="${esc(t.codigo)}">${esc(t.descripcion)} (${esc(t.codigo)})</option>`).join("");
+    if (!tipos.some(t => t.codigo === h.tipo)) h.tipo = tipos[0].codigo;
+    $("#h-tipo").value = h.tipo;
+    pintarMedidas();
+  };
+  const pintarMedidas = () => {
+    const t = tipoDe(h.tipo), n = nombresMedidas(t);
+    $("#h-titulo").textContent = t.titulo;
+    const ms = medidasDe(t);
+    $("#h-medidas").innerHTML = `<div class="fila">` + ms.slice(0, 2).map(k => campo(k, n)).join("") + `</div>` + ms.slice(2).map(k => campo(k, n)).join("");
+  };
+  const campo = (k, n) => `<div><label${k === "B" ? ' style="margin-top:0"' : k === "A" ? ' style="margin-top:0"' : ""}>${esc(n[k] || k)}</label>` +
+    `<input class="num" type="number" min="0" inputmode="numeric" data-medida="${k}" value="${h.medidas[k] || ""}" placeholder="mm"></div>`;
+  $("#h-serie").onchange = () => { leerMedidas(); llenarTipos(); };
+  $("#h-tipo").onchange = () => { leerMedidas(); h.tipo = $("#h-tipo").value; pintarMedidas(); };
+  pintarCats(); llenarSeries();
+  $("#b-cancelar").onclick = () => ir("obra", {id: o.id});
+  if (!nuevo) $("#b-quitar").onclick = () => {
+    if (!confirm("¿Quitar este hueco?")) return;
+    o.huecos.splice(vista.i, 1); if (o.enviada) o.cambiada = true; guardar(); ir("obra", {id: o.id});
+  };
+  $("#b-listo").onclick = () => {
+    leerMedidas();
+    const t = tipoDe(h.tipo);
+    const faltan = medidasDe(t).filter(k => ["A", "B"].includes(k) && !h.medidas[k]);
+    if (faltan.length && !confirm("Falta " + faltan.map(k => k === "A" ? "el alto" : "el ancho").join(" y ") + ". ¿Guardarlo igualmente?")) return;
+    for (const k of Object.keys(h.medidas)) if (!medidasDe(t).includes(k)) delete h.medidas[k];
+    h.cantidad = Math.max(1, Math.round(+$("#h-cantidad").value || 1));
+    h.color = $("#h-color").value; h.ubicacion = $("#h-ubicacion").value.trim(); h.notas = $("#h-notas").value.trim();
+    if (nuevo) o.huecos.push(h); else o.huecos[vista.i] = h;
+    if (o.enviada) o.cambiada = true;
+    guardar(); ir("obra", {id: o.id});
+  };
+  if (nuevo) setTimeout(() => document.querySelector('[data-medida="B"]')?.focus(), 50);
+}
+
+async function enviar(o) {
+  if (!o.cliente.nombre && !confirm("La obra no tiene nombre de cliente. ¿Enviarla igualmente?")) return;
+  if (!o.huecos.length && !confirm("La obra no tiene ningún hueco medido. ¿Enviarla igualmente?")) return;
+  const ahora = new Date();
+  const paquete = {tipo_archivo: "obra_movil_polco", version: 1, id: o.id, creada: o.creada, enviada: ahora.toISOString(),
+                   tomada_por: localStorage.getItem(QUIEN) || "", cliente: o.cliente, notas: o.notas, huecos: o.huecos};
+  const limpio = (o.cliente.nombre || "sin nombre").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w\- ]+/g, "").trim().slice(0, 40);
+  const sello = ahora.toISOString().slice(0, 16).replace("T", " ").replace(":", "");
+  const nombre = `Obra movil ${limpio} ${sello}.json`;
+  const archivo = new File([JSON.stringify(paquete, null, 1)], nombre, {type: "application/json"});
+  let ok = false;
+  if (navigator.canShare && navigator.canShare({files: [archivo]})) {
+    try { await navigator.share({files: [archivo], title: nombre}); ok = true; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  if (!ok) {  // sin menú de compartir: se descarga el archivo
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(archivo); a.download = nombre; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    alert("Se ha descargado «" + nombre + "».\n\nGuárdalo en la carpeta «Obras del móvil» de la nube (Google Drive, OneDrive…) para que le llegue al ordenador.");
+  }
+  o.enviada = ahora.toISOString(); o.cambiada = false; guardar(); pintar();
+}
+
+$("#b-volver").onclick = () => vista.p === "hueco" ? ir("obra", {id: vista.id}) : ir("lista");
+
+(async function inicio() {
+  cargar();
+  try {
+    DATOS = await (await fetch("movil_datos.json", {cache: "no-cache"})).json();
+    localStorage.setItem("polco_movil_datos", JSON.stringify(DATOS));
+  } catch {
+    try { DATOS = JSON.parse(localStorage.getItem("polco_movil_datos")); } catch { DATOS = null; }
+  }
+  if (!DATOS) { $("#pantalla").innerHTML = `<div class="aviso">No se han podido cargar los tipos de ventana. Abre esta página una vez con internet.</div>`; return; }
+  pintar();
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("movil_sw.js").catch(() => {});
+})();
+</script>
+</body>
+</html>
