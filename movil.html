@@ -61,6 +61,19 @@
   .abajo .boton { margin:0; }
   .aviso { background:#fff4cc; border-radius:12px; padding:12px; font-size:15px; margin-bottom:12px; }
   .vacio { text-align:center; color:var(--suave); padding:30px 10px; }
+  h3.paso { margin:0 0 4px; font-size:17px; display:flex; align-items:center; gap:8px; }
+  h3.paso .n { width:26px; height:26px; border-radius:50%; background:var(--amarillo); display:grid; place-items:center; font-size:14px; flex:none; }
+  .anexo { border:1px solid var(--borde); border-radius:12px; padding:10px 12px; margin:10px 0; background:#f8fafc; }
+  .anexo-cab { display:flex; justify-content:space-between; align-items:center; }
+  .quitar { border:1px solid var(--rojo); color:var(--rojo); background:#fff; border-radius:8px; padding:5px 10px; font-size:14px; }
+  label.casilla { display:flex; align-items:center; gap:8px; color:var(--texto); font-size:16px; margin:10px 0 4px; }
+  label.casilla input { width:22px; height:22px; flex:none; }
+  .casillas { display:flex; flex-wrap:wrap; gap:0 16px; } .casillas label.casilla { margin:6px 0; }
+  .resultados { border:1px solid var(--borde); border-radius:10px; max-height:260px; overflow:auto; margin-top:4px; background:#fff; }
+  .resultados div { padding:10px 12px; border-top:1px solid var(--borde); font-size:15px; } .resultados div:first-child { border-top:0; }
+  .acc { display:flex; align-items:center; gap:8px; border-top:1px solid var(--borde); padding:8px 0; margin-top:6px; }
+  .acc .info { flex:1; min-width:0; font-size:15px; }
+  .acc input.num { width:80px; flex:none; font-size:18px; padding:8px; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -75,17 +88,18 @@ const GUARDA = "polco_obras_movil", QUIEN = "polco_quien_mide";
 let DATOS = null, obras = [], vista = {p: "lista"};
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const CATEGORIAS = [  // las mismas del programa del ordenador
-  ["ventanas", "🪟 Ventanas y puertas", ["ventana", "puerta", "corredera", "fijo", "vaivén"]],
-  ["mosquiteras", "🦟 Mosquiteras", ["mosquitero"]],
-  ["persianas", "Persianas", ["persiana"]],
-  ["barandillas", "Barandillas", ["barandilla"]],
-  ["rejas", "Rejas", ["reja"]],
-  ["techos", "Techos", ["techo"]],
-  ["precercos", "Precercos", ["precerco"]],
-  ["remates", "Remates y forros", ["remate"]],
-  ["enmarcados", "Enmarcados de tubo", ["enmarcado"]],
-  ["cristales", "Cristal", ["cristal"]],  // cristal suelto (cambio o rotura), 07-12-2026
+const CATEGORIAS = [  // las mismas del programa del ordenador: [clave, botón, clases, título, lleva cristal, lleva piezas]
+  ["ventanas", "🪟 Ventanas y puertas", ["ventana", "puerta", "corredera", "fijo", "vaivén"], "Ventana o puerta", true, true],
+  ["mosquiteras", "🦟 Mosquiteras", ["mosquitero"], "Mosquitera", false, false],
+  ["persianas", "Persianas", ["persiana"], "Persiana", false, false],
+  ["barandillas", "Barandillas", ["barandilla"], "Barandilla", true, false],
+  ["rejas", "Rejas", ["reja"], "Reja", false, false],
+  ["techos", "Techos", ["techo"], "Techo", true, false],
+  ["precercos", "Precercos", ["precerco"], "Precerco", false, false],
+  ["remates", "Remates y forros", ["remate"], "Remate o forro", false, false],
+  ["enmarcados", "Enmarcados de tubo", ["enmarcado"], "Enmarcado de tubo", false, false],
+  ["cristales", "Cristal", ["cristal"], "Cristal suelto (cambio o rotura)", true, false],  // 07-12-2026
+  ["herrajes", "Herrajes", ["herrajes"], "Herrajes sueltos", false, false],
 ];
 // Orden de las series de Gustavo (07-12-2026), como en el programa del ordenador
 const SERIES_PREFERIDAS = ["AL14", "AL15", "ALB2", "AL7", "AL9", "AL16", "AL29", "AL13", "AL67RPT", "AL19RPT"];
@@ -105,9 +119,10 @@ function nombresMedidas(t) {
   if (t?.clase === "cristal") Object.assign(n, {A: "Alto del cristal (mm)", B: "Ancho del cristal (mm)"});
   return n;
 }
-const medidasDe = t => ["B", "A", ...(t ? t.medidas.filter(x => x !== "A" && x !== "B") : [])];
+const medidasDe = t => t?.clase === "herrajes" ? [] : ["B", "A", ...(t ? t.medidas.filter(x => x !== "A" && x !== "B") : [])];
 function textoMedidas(h) {
   const t = tipoDe(h.tipo), m = h.medidas || {};
+  if (t?.clase === "herrajes") { const n = (h.accesorios || []).length; return `${n} herraje${n === 1 ? "" : "s"}`; }
   let s = `${m.B || "?"} × ${m.A || "?"}`;
   for (const k of medidasDe(t).slice(2)) if (m[k]) s += ` · ${k} ${m[k]}`;
   return s;
@@ -157,7 +172,7 @@ function pintarObra() {
       const t = tipoDe(h.tipo);
       return `<div class="hueco" data-hueco="${i}"><span class="n">${i + 1}</span><div class="info">
         <span class="medida">${esc(textoMedidas(h))}</span>${h.cantidad > 1 ? ` <b>× ${h.cantidad}</b>` : ""}<br>
-        <span class="gris">${esc(t ? t.descripcion : h.tipo)} · ${esc(h.tipo)} · ${esc(h.color)}${h.ubicacion ? " · " + esc(h.ubicacion) : ""}</span></div><span>›</span></div>`;
+        <span class="gris">${esc(t ? t.descripcion : h.tipo)} · ${esc(h.tipo)}${["cristal", "herrajes"].includes(t?.clase) ? "" : " · " + esc(h.color)}${h.ubicacion ? " · " + esc(h.ubicacion) : ""}</span>${extrasHueco(h) ? `<br><span class="gris">${esc(extrasHueco(h))}</span>` : ""}</div><span>›</span></div>`;
     }).join("") : `<div class="vacio">Pulsa «Añadir hueco» para meter la primera medida.</div>`) +
     `<button class="boton amarillo" id="b-hueco">＋ Añadir hueco</button></div>` +
     (o.enviada ? `<p class="gris">Enviada el ${fecha(o.enviada)}.${o.cambiada ? " Has cambiado algo después: vuelve a enviarla." : ""}</p>` : "") +
@@ -178,86 +193,273 @@ function pintarObra() {
   $("#b-enviar").onclick = () => enviar(o);
 }
 
+// Hueco: lo mismo que se elige en el programa del ordenador (07-12-2026, Valentín: «necesito que se pueda elegir lo
+// mismo que en la aplicación polco de windows» → «botones y todo lo de cada ventana»), sin precios: los pone el
+// ordenador al recoger la obra. Pasos como en el ordenador: 1 ventana o puerta, 2 color y cristal, 3 lo que se añade
+// (pieza pegada, tapajuntas, enmarcado), 4 herrajes y colocación.
+const conBisagras = t => !!t && ["ventana", "puerta", "vaivén"].includes(t.clase) && t.hojas === 1;
+const conManecilla = t => !!t && ["ventana", "puerta", "vaivén"].includes(t.clase) && t.hojas >= 2;
+const conAbre = t => !!t && (t.clase === "puerta" || (t.clase === "ventana" && !t.apertura));
+const LADOS = [["arriba", "Arriba"], ["abajo", "Abajo"], ["izquierda", "Izquierda"], ["derecha", "Derecha"]];
+const DONDE = {derecha: "a la derecha", izquierda: "a la izquierda", arriba: "encima", abajo: "debajo"};
+const unicos = l => [...new Set(l)];
+const sinTildes = s => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase();
+const cristales = () => (DATOS.cristales || []).map(([codigo, tipo, acabado, composicion]) => ({codigo, tipo, acabado, composicion}));
+const cristalDe = c => c ? {codigo: c.codigo, tipo: c.tipo, acabado: c.acabado, composicion: c.composicion} : null;
+const opc = (lista, elegido) => lista.map(([v, n]) => `<option value="${esc(v)}"${v === elegido ? " selected" : ""}>${esc(n)}</option>`).join("");
+const nuevoEnmarcado = () => ({perfil: ((DATOS.perfiles_union || []).find(x => x.codigo === "P4020") || (DATOS.perfiles_union || [])[0] || {}).codigo || "",
+                               vista: "", lados: LADOS.map(([k]) => k)});
+function completarHueco(h) {  // huecos guardados antes de esto: con los valores de siempre del ordenador
+  const d = {apertura: "practicable", bisagras: "izq", manecilla: "der", abre: "dentro", cristal: null, junquillo: "", cojinete: "",
+             herrajes_auto: true, colocacion: 0, accesorios: [], tapajuntas: null, enmarcado: null, anexos: []};
+  for (const k in d) if (h[k] === undefined) h[k] = JSON.parse(JSON.stringify(d[k]));
+  return h;
+}
+function extrasHueco(h) {  // lo que se ve en la lista de huecos
+  const x = [];
+  if (h.cristal) x.push(h.cristal.composicion || h.cristal.codigo);
+  if (h.anexos?.length) x.push(`+${h.anexos.length} pieza${h.anexos.length === 1 ? "" : "s"} pegada${h.anexos.length === 1 ? "" : "s"}`);
+  if (h.tapajuntas) x.push("tapajuntas");
+  if (h.enmarcado && tipoDe(h.tipo)?.clase !== "enmarcado") x.push("enmarcado");
+  if (h.accesorios?.length && tipoDe(h.tipo)?.clase !== "herrajes") x.push(`${h.accesorios.length} herraje${h.accesorios.length === 1 ? "" : "s"} a mano`);
+  if (+h.colocacion) x.push(`${String(h.colocacion).replace(".", ",")} h colocación`);
+  return x.join(" · ");
+}
+
+// Sentido de apertura: los mismos desplegables que el ordenador. pre = prefijo del campo (pieza pegada: "a3.")
+function camposSentido(t, x, pre) {
+  let s = "";
+  if (t?.apertura) s += `<label>Apertura</label><select data-k="${pre}apertura">${opc([["practicable", "Practicable (abatible)"], ["oscilo", "Oscilobatiente"], ["exterior", "Apertura exterior"]], x.apertura || "practicable")}</select>`;
+  if (conBisagras(t)) s += `<label>Bisagras (visto desde dentro)</label><select data-k="${pre}bisagras">${opc([["izq", "a la izquierda"], ["der", "a la derecha"]], x.bisagras === "der" ? "der" : "izq")}</select>`;
+  if (conManecilla(t)) s += `<label>Manecilla en la hoja (visto desde dentro)</label><select data-k="${pre}manecilla">${opc([["der", "de la derecha"], ["izq", "de la izquierda"]], x.manecilla === "izq" ? "izq" : "der")}</select>`;
+  if (conAbre(t)) s += `<label>Abre hacia</label><select data-k="${pre}abre">${opc([["dentro", "dentro"], ["fuera", "fuera"]], x.abre === "fuera" ? "fuera" : "dentro")}</select>`;
+  return s;
+}
+// Cristal: tipo → color/acabado → composición. pieza = true: con «El mismo que la pieza 1»
+function camposCristal(c, pre, pieza, propio) {
+  const C = cristales(), modo = pieza && !propio ? "igual" : (c ? c.tipo : "");
+  let s = `<label>Cristal</label><select data-k="${pre}cri-tipo">` + opc([...(pieza ? [["igual", "— El mismo que la pieza 1 —"]] : []),
+    ["", "— Sin cristal —"], ...unicos(C.map(x => x.tipo)).map(t => [t, t])], modo) + `</select>`;
+  if (c && modo !== "igual") {
+    s += `<label>Color / acabado</label><select data-k="${pre}cri-acab">` + opc(unicos(C.filter(x => x.tipo === c.tipo).map(x => x.acabado)).map(a => [a, a]), c.acabado) + `</select>` +
+         `<label>Composición (mm)</label><select data-k="${pre}cri-comp">` + opc(C.filter(x => x.tipo === c.tipo && x.acabado === c.acabado).map(x => [x.codigo, x.composicion]), c.codigo) + `</select>`;
+  }
+  return s;
+}
+function leerCristal(actual, k, valor) {  // devuelve el cristal nuevo
+  const C = cristales();
+  if (k === "cri-tipo") return valor ? cristalDe(C.find(x => x.tipo === valor)) : null;
+  if (k === "cri-acab") return cristalDe(C.find(x => x.tipo === actual.tipo && x.acabado === valor));
+  return cristalDe(C.find(x => x.codigo === valor));
+}
+function camposMedidas(t, x, pre) {
+  const n = nombresMedidas(t), ms = medidasDe(t);
+  const campo = k => `<div><label>${esc(n[k] || k)}</label><input class="num" type="number" min="0" inputmode="numeric" data-k="${pre}m.${k}" value="${x[k] || ""}" placeholder="${k === "N" ? "nº" : "mm"}"></div>`;
+  return (ms.length ? `<div class="fila">${ms.slice(0, 2).map(campo).join("")}</div>` : "") + ms.slice(2).map(campo).join("");
+}
+
 function pintarHueco() {
   const o = obraActual(); if (!o) return ir("lista");
   const nuevo = vista.i < 0;
   const ultimo = o.huecos[o.huecos.length - 1];
-  const h = nuevo ? {tipo: ultimo?.tipo || "", medidas: {}, cantidad: 1, color: ultimo?.color || "BLANCO", ubicacion: "", notas: ""}
-                  : JSON.parse(JSON.stringify(o.huecos[vista.i]));
+  const h = completarHueco(nuevo ? {tipo: ultimo?.tipo || "", medidas: {}, cantidad: 1, color: ultimo?.color || "BLANCO", ubicacion: "", notas: ""}
+                                 : JSON.parse(JSON.stringify(o.huecos[vista.i])));
   if (!h.tipo || !tipoDe(h.tipo)) h.tipo = primerTipo(CATEGORIAS[0][2]).codigo;  // la AL14, como en el ordenador
   let cat = catDe(tipoDe(h.tipo));
   $("#titulo").textContent = nuevo ? `Hueco ${o.huecos.length + 1}` : `Hueco ${vista.i + 1}`;
-  $("#pantalla").innerHTML =
-    `<div class="tarjeta"><div class="cats" id="cats"></div>
-      <label>Serie</label><select id="h-serie"></select>
-      <label>Tipo</label><select id="h-tipo"></select>
-      <div class="gris" id="h-titulo" style="margin-top:6px"></div></div>` +
-    `<div class="tarjeta"><div id="h-medidas"></div>
-      <div class="fila"><div><label>Cantidad</label><input id="h-cantidad" class="num" type="number" min="1" inputmode="numeric" value="${h.cantidad || 1}"></div>
-        <div><label>Color</label><select id="h-color"></select></div></div>
-      <label>Dónde va</label><input id="h-ubicacion" value="${esc(h.ubicacion)}" placeholder="Cocina, baño, salón…">
-      <label>Notas</label><textarea id="h-notas" placeholder="Cristal, apertura, lo que sea">${esc(h.notas)}</textarea></div>` +
-    (nuevo ? "" : `<button class="boton rojo" id="b-quitar">Quitar este hueco</button>`);
   $("#abajo").innerHTML = `<button class="boton claro" id="b-cancelar">Cancelar</button><button class="boton amarillo" id="b-listo">✔ Guardar hueco</button>`;
-  const leerMedidas = () => document.querySelectorAll("[data-medida]").forEach(i => h.medidas[i.dataset.medida] = Math.round(+i.value || 0));
-  const pintarCats = () => {
-    const hay = c => DATOS.tipos.some(t => c[2].includes(t.clase));
-    $("#cats").innerHTML = CATEGORIAS.filter(hay).map(c => `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("");
-    document.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
-      cat = CATEGORIAS.find(c => c[0] === b.dataset.cat);
-      h.tipo = primerTipo(cat[2]).codigo;
-      pintarCats(); llenarSeries();
-    });
-  };
-  const llenarSeries = () => {
-    const series = ordenSeries([...new Set(DATOS.tipos.filter(t => cat[2].includes(t.clase)).map(t => t.serie))]);
-    $("#h-serie").innerHTML = series.map(s => `<option>${esc(s)}</option>`).join("");
-    $("#h-serie").value = tipoDe(h.tipo).serie;
-    const colores = cat[0] === "precercos" ? ["BRUTO", ...DATOS.colores.filter(c => c !== "BRUTO")] : DATOS.colores;
-    if (cat[0] === "precercos" && h.color === "BLANCO") h.color = "BRUTO";
-    if (cat[0] !== "precercos" && h.color === "BRUTO") h.color = "BLANCO";
-    $("#h-color").innerHTML = colores.map(c => `<option>${esc(c)}</option>`).join("");
-    $("#h-color").value = h.color;
-    $("#h-color").parentElement.hidden = cat[0] === "cristales";  // el cristal suelto no tiene color de perfil (07-12-2026)
-    llenarTipos();
-  };
-  const llenarTipos = () => {
-    const serie = $("#h-serie").value;
-    const tipos = DATOS.tipos.filter(t => t.serie === serie && cat[2].includes(t.clase));
-    $("#h-tipo").innerHTML = tipos.map(t => `<option value="${esc(t.codigo)}">${esc(t.descripcion)} (${esc(t.codigo)})</option>`).join("");
-    if (!tipos.some(t => t.codigo === h.tipo)) h.tipo = tipos[0].codigo;
-    $("#h-tipo").value = h.tipo;
-    pintarMedidas();
-  };
-  const pintarMedidas = () => {
-    const t = tipoDe(h.tipo), n = nombresMedidas(t);
-    $("#h-titulo").textContent = t.titulo;
+
+  const dibujar = () => {
+    const t = tipoDe(h.tipo), [clave, , clases, titulo, lleva_cristal, piezas] = cat;
+    const suelto = clave === "cristales" || clave === "herrajes", enm = clave === "enmarcados";
+    if (enm && !h.enmarcado) h.enmarcado = nuevoEnmarcado();
+    if (!enm && !piezas) { h.enmarcado = null; h.tapajuntas = null; h.anexos = []; }
+    if (!lleva_cristal) h.cristal = null;
+    const series = ordenSeries(unicos(DATOS.tipos.filter(x => clases.includes(x.clase)).map(x => x.serie)));
+    const tipos = DATOS.tipos.filter(x => x.serie === t.serie && clases.includes(x.clase));
+    const colores = clave === "precercos" ? ["BRUTO", ...DATOS.colores.filter(c => c !== "BRUTO")] : DATOS.colores;
+    if (!colores.includes(h.color)) colores.unshift(h.color);
     const ms = medidasDe(t);
-    $("#h-medidas").innerHTML = `<div class="fila">` + ms.slice(0, 2).map(k => campo(k, n)).join("") + `</div>` + ms.slice(2).map(k => campo(k, n)).join("");
+    let paso = 0;
+    const cab = txt => `<h3 class="paso"><span class="n">${++paso}</span>${esc(txt)}</h3>`;
+    let html = `<div class="tarjeta"><div class="cats" id="cats">` +
+      CATEGORIAS.filter(c => DATOS.tipos.some(x => c[2].includes(x.clase))).map(c =>
+        `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("") + `</div></div>`;
+    // 1 · ventana o puerta
+    html += `<div class="tarjeta">${cab(titulo)}` +
+      (series.length > 1 || clave !== "herrajes" ? `<label>Serie</label><select data-k="serie">${opc(series.map(s => [s, s]), t.serie)}</select>` : "") +
+      (tipos.length > 1 ? `<label>Tipo</label><select data-k="tipo">${opc(tipos.map(x => [x.codigo, `${x.descripcion} (${x.codigo})`]), h.tipo)}</select>` : "") +
+      `<div class="gris" style="margin-top:6px">${esc(t.titulo)}</div>` +
+      camposSentido(t, h, "") + camposMedidas(t, h.medidas, "") +
+      `<div class="fila"><div><label>Cantidad</label><input class="num" type="number" min="1" inputmode="numeric" data-k="cantidad" value="${h.cantidad || 1}"></div>` +
+      `<div><label>Dónde va</label><input data-k="ubicacion" value="${esc(h.ubicacion)}" placeholder="Cocina, salón…"></div></div></div>`;
+    // 2 · color y cristal
+    if (clave !== "herrajes") {
+      const js = t.junquillos || [];
+      if (!js.some(j => j.codigo === h.junquillo)) h.junquillo = "";
+      const cuart = DATOS.cuarterones || [];
+      if (ms.includes("C") && !cuart.some(c => c.codigo === h.cojinete)) h.cojinete = DATOS.cuarteron_defecto || (cuart[0] || {}).codigo || "";
+      html += `<div class="tarjeta">${cab(clave === "cristales" ? "Cristal" : lleva_cristal ? "Color y cristal" : "Color")}` +
+        (suelto ? "" : `<label>Color del perfil</label><select data-k="color">${opc(colores.map(c => [c, c]), h.color)}</select>`) +
+        (ms.includes("C") ? `<label>Cojinete</label><select data-k="cojinete">${opc(cuart.map(c => [c.codigo, c.texto]), h.cojinete)}</select>` : "") +
+        (lleva_cristal ? camposCristal(h.cristal, "", false) +
+          (js.length ? `<label>Junquillo</label><select data-k="junquillo">${opc([["", "Automático (según el grueso del cristal)"], ...js.map(j => [j.codigo, j.texto])], h.junquillo)}</select>` : "") : "") +
+        `</div>`;
+    }
+    // 3 · lo que se añade
+    if (piezas || enm) {
+      html += `<div class="tarjeta">${cab(enm ? "Enmarcado de tubo" : "Lo que se añade")}`;
+      if (piezas) {
+        html += h.anexos.map((a, i) => {
+          const ta = tipoDe(a.tipo) || t, lateral = a.donde === "derecha" || a.donde === "izquierda", pre = `a${i}.`;
+          return `<div class="anexo"><div class="anexo-cab"><b>Pieza ${i + 2}</b><button type="button" class="quitar" data-quitar-anexo="${i}">✕ Quitar</button></div>` +
+            `<div class="fila"><div><label>Va</label><select data-k="${pre}donde">${opc(Object.entries(DONDE), a.donde)}</select></div>` +
+            `<div><label>de la pieza</label><select data-k="${pre}junto">${opc(Array.from({length: i + 1}, (_, n) => [String(n), String(n + 1)]), String(a.junto))}</select></div></div>` +
+            `<label>Serie</label><select data-k="${pre}serie">${opc(ordenSeries(unicos(DATOS.tipos.map(x => x.serie))).map(s => [s, s]), ta.serie)}</select>` +
+            `<label>Tipo</label><select data-k="${pre}tipo">${opc(DATOS.tipos.filter(x => x.serie === ta.serie).map(x => [x.codigo, `${x.descripcion} (${x.codigo})`]), a.tipo)}</select>` +
+            camposSentido(ta, a, pre) + camposMedidas(ta, a, pre) +
+            `<label>Alineada por</label><select data-k="${pre}alinear">${opc(lateral ? [["arriba", "arriba"], ["abajo", "abajo (suelo)"]] : [["izquierda", "la izquierda"], ["derecha", "la derecha"]], a.alinear)}</select>` +
+            `<label>Perfil de unión</label><select data-k="${pre}union">${opc([["", "— sin perfil de unión —"], ...(DATOS.perfiles_union || []).map(p => [p.codigo, `${p.codigo} · ${p.descripcion}`])], a.union || "")}</select>` +
+            camposCristal(a.cristal, pre, true, a.cristal_propio) + `</div>`;
+        }).join("");
+        html += `<button type="button" class="boton claro" id="b-pieza">＋ Añadir otra ventana o puerta pegada</button>`;
+        if (h.tapajuntas) {
+          const tj = h.tapajuntas;
+          html += `<div class="anexo"><div class="anexo-cab"><b>Tapajuntas</b><button type="button" class="quitar" id="b-quitar-tj">✕ Quitar</button></div>` +
+            `<label>Perfil</label><select data-k="tj.perfil">${opc((DATOS.tapajuntas || []).map(x => [x.codigo, `${x.codigo} · ${x.nombre}`]), tj.perfil)}</select>` +
+            `<label>Por</label><select data-k="tj.cara">${opc([["exterior", "fuera"], ["interior", "dentro"], ["dos", "fuera y dentro"]], tj.cara)}</select>` +
+            `<label>Lados que lleva</label><div class="casillas">${LADOS.map(([k, n]) => `<label class="casilla"><input type="checkbox" data-k="tj.lado.${k}"${tj.lados.includes(k) ? " checked" : ""}> ${n}</label>`).join("")}</div></div>`;
+        } else html += `<button type="button" class="boton claro" id="b-tj">＋ Añadir tapajuntas</button>`;
+      }
+      if (h.enmarcado) {
+        const en = h.enmarcado;
+        html += `<div class="anexo"><div class="anexo-cab"><b>Enmarcado de tubo</b>${enm ? "" : `<button type="button" class="quitar" id="b-quitar-enm">✕ Quitar</button>`}</div>` +
+          `<label>Tubo</label><select data-k="en.perfil">${opc((DATOS.perfiles_union || []).map(x => [x.codigo, `${x.codigo} · ${x.descripcion}`]), en.perfil)}</select>` +
+          `<label>Vista (mm, vacío = el lado pequeño del tubo)</label><input class="num" type="number" min="0" inputmode="numeric" data-k="en.vista" value="${esc(en.vista)}">` +
+          `<label>Lados</label><div class="casillas">${LADOS.map(([k, n]) => `<label class="casilla"><input type="checkbox" data-k="en.lado.${k}"${en.lados.includes(k) ? " checked" : ""}> ${n}</label>`).join("")}</div>` +
+          (enm ? `<p class="gris">A y B son la medida de fuera del enmarcado.</p>` : "") + `</div>`;
+      } else if (piezas) html += `<button type="button" class="boton claro" id="b-enm">＋ Añadir enmarcado de tubo</button>`;
+      html += `</div>`;
+    }
+    // 4 · herrajes y colocación
+    html += `<div class="tarjeta">${cab(clave === "herrajes" ? "Herrajes" : "Herrajes y colocación")}` +
+      (suelto ? "" : `<label class="casilla"><input type="checkbox" data-k="herrajes_auto"${h.herrajes_auto !== false ? " checked" : ""}> Poner solos los herrajes, gomas y cepillos del PDF de Alucan</label>`) +
+      `<label>Horas de colocación (por unidad)</label><input class="num" type="text" inputmode="decimal" data-k="colocacion" value="${+h.colocacion ? String(h.colocacion).replace(".", ",") : ""}" placeholder="0">` +
+      `<label>${clave === "herrajes" ? "Herrajes" : "Otros herrajes y accesorios (a mano)"}</label>` +
+      `<input id="acc-q" placeholder="🔍 Escribe para buscar: kit, escuadra, cierre, goma…" autocomplete="off"><div id="acc-res" class="resultados" hidden></div>` +
+      h.accesorios.map((a, i) => `<div class="acc"><div class="info"><b>${esc(a.codigo)}</b> ${esc(a.descripcion)} <span class="gris">${esc(a.color)}</span></div>` +
+        `<input class="num" type="text" inputmode="decimal" data-k="acc.${i}" value="${String(a.cantidad).replace(".", ",")}"><span class="gris">${esc(a.unidad)}</span>` +
+        `<button type="button" class="quitar" data-quitar-acc="${i}">✕</button></div>`).join("") + `</div>`;
+    html += `<div class="tarjeta"><label style="margin-top:0">Notas</label><textarea data-k="notas" placeholder="Lo que haya que recordar de este hueco">${esc(h.notas)}</textarea></div>` +
+      (nuevo ? "" : `<button class="boton rojo" id="b-quitar">Quitar este hueco</button>`);
+    const y = window.scrollY;
+    $("#pantalla").innerHTML = html;
+    window.scrollTo(0, y);
+    eventos();
   };
-  const campo = (k, n) => `<div><label${k === "B" ? ' style="margin-top:0"' : k === "A" ? ' style="margin-top:0"' : ""}>${esc(n[k] || k)}</label>` +
-    `<input class="num" type="number" min="0" inputmode="numeric" data-medida="${k}" value="${h.medidas[k] || ""}" placeholder="mm"></div>`;
-  $("#h-serie").onchange = () => { leerMedidas(); llenarTipos(); };
-  $("#h-tipo").onchange = () => { leerMedidas(); h.tipo = $("#h-tipo").value; pintarMedidas(); };
-  pintarCats(); llenarSeries();
+
+  const nuevaPieza = () => {
+    const ref = h.anexos.length ? h.anexos[h.anexos.length - 1] : h.medidas, t = tipoDe(h.tipo);
+    const tipo = tipoDe(t.serie + "-P1") ? t.serie + "-P1" : h.tipo, puerta = tipoDe(tipo).clase === "puerta" || /-P\d/.test(tipo);
+    h.anexos.push({tipo, donde: "derecha", junto: h.anexos.length, A: puerta ? 2100 : (ref.A || 0), B: 800, A1: 0, B1: 0, N: 0,
+                   apertura: "practicable", bisagras: "izq", manecilla: "der", abre: "dentro", alinear: "arriba", union: "", cristal_propio: false, cristal: null});
+  };
+  const poner = (k, el) => {  // un campo cambiado → al hueco. Devuelve true si hay que volver a dibujar
+    const v = el.type === "checkbox" ? el.checked : el.value;
+    let m;
+    if (k === "serie") { h.tipo = DATOS.tipos.find(x => x.serie === v && cat[2].includes(x.clase)).codigo; return true; }
+    if (k === "tipo") { h.tipo = v; return true; }
+    if ((m = k.match(/^m\.(\w+)$/))) { h.medidas[m[1]] = Math.round(+v || 0); return false; }
+    if (k === "cantidad") { h.cantidad = Math.max(1, Math.round(+v || 1)); return false; }
+    if (k === "colocacion") { h.colocacion = Math.max(0, +String(v).replace(",", ".") || 0); return false; }
+    if (["ubicacion", "notas"].includes(k)) { h[k] = v; return false; }
+    if (["color", "cojinete", "junquillo", "apertura", "bisagras", "manecilla", "abre", "herrajes_auto"].includes(k)) { h[k] = v; return false; }
+    if (k.startsWith("cri-")) { h.cristal = leerCristal(h.cristal, k, v); return true; }
+    if ((m = k.match(/^acc\.(\d+)$/))) { h.accesorios[+m[1]].cantidad = Math.max(0, +String(v).replace(",", ".") || 0); return false; }
+    if ((m = k.match(/^(tj|en)\.lado\.(\w+)$/))) {
+      const x = m[1] === "tj" ? h.tapajuntas : h.enmarcado, l = new Set(x.lados);
+      v ? l.add(m[2]) : l.delete(m[2]); x.lados = LADOS.map(([q]) => q).filter(q => l.has(q)); return false;
+    }
+    if ((m = k.match(/^(tj|en)\.(\w+)$/))) { (m[1] === "tj" ? h.tapajuntas : h.enmarcado)[m[2]] = v; return false; }
+    if ((m = k.match(/^a(\d+)\.(.+)$/))) {
+      const a = h.anexos[+m[1]], q = m[2];
+      if (q === "serie") { a.tipo = DATOS.tipos.find(x => x.serie === v).codigo; return true; }
+      if (q === "tipo") { a.tipo = v; return true; }
+      if (q.startsWith("m.")) { a[q.slice(2)] = Math.round(+v || 0); return false; }
+      if (q === "junto") { a.junto = +v; return false; }
+      if (q === "donde") { a.donde = v; const lat = v === "derecha" || v === "izquierda"; a.alinear = lat ? "arriba" : "izquierda"; return true; }
+      if (q === "cri-tipo") { a.cristal_propio = v !== "igual"; a.cristal = v && v !== "igual" ? leerCristal(null, q, v) : null; return true; }
+      if (q.startsWith("cri-")) { a.cristal = leerCristal(a.cristal, q, v); return true; }
+      a[q] = v; return false;
+    }
+    return false;
+  };
+  const eventos = () => {
+    document.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => {
+      const nueva = CATEGORIAS.find(c => c[0] === b.dataset.cat);
+      if (nueva === cat) return;
+      cat = nueva; h.tipo = primerTipo(cat[2]).codigo;
+      if (cat[0] === "precercos" && h.color === "BLANCO") h.color = "BRUTO";
+      if (cat[0] !== "precercos" && h.color === "BRUTO") h.color = "BLANCO";
+      if (cat[0] === "herrajes") h.medidas = {};
+      dibujar();
+    });
+    document.querySelectorAll("[data-k]").forEach(el => {
+      el.oninput = () => { if (el.tagName !== "SELECT" && el.type !== "checkbox") poner(el.dataset.k, el); };
+      el.onchange = () => { if (poner(el.dataset.k, el)) dibujar(); };
+    });
+    document.querySelectorAll("[data-quitar-anexo]").forEach(b => b.onclick = () => {
+      const n = +b.dataset.quitarAnexo + 1, quitada = h.anexos[n - 1];
+      h.anexos.splice(n - 1, 1);
+      for (const a of h.anexos) { if (+a.junto === n) a.junto = +quitada.junto; else if (+a.junto > n) a.junto = +a.junto - 1; }
+      dibujar();
+    });
+    document.querySelectorAll("[data-quitar-acc]").forEach(b => b.onclick = () => { h.accesorios.splice(+b.dataset.quitarAcc, 1); dibujar(); });
+    const clic = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = () => { f(); dibujar(); }; };
+    clic("b-pieza", nuevaPieza);
+    clic("b-tj", () => h.tapajuntas = {perfil: ((DATOS.tapajuntas || [])[0] || {}).codigo || "J0212", cara: "exterior", lados: LADOS.map(([k]) => k), quitados: []});
+    clic("b-quitar-tj", () => h.tapajuntas = null);
+    clic("b-enm", () => h.enmarcado = nuevoEnmarcado());
+    clic("b-quitar-enm", () => h.enmarcado = null);
+    // buscador de herrajes y accesorios (la misma lista que el ordenador, sin precios)
+    const q = $("#acc-q"), res = $("#acc-res");
+    let encontrados = [];
+    q.oninput = () => {
+      const palabras = sinTildes(q.value).split(/\s+/).filter(Boolean);
+      if (!palabras.length || q.value.trim().length < 2) { res.hidden = true; return; }
+      const serie = tipoDe(h.tipo).serie, s2 = serie.replace("AL", "AL-");
+      encontrados = (DATOS.accesorios || []).filter(a => { const txt = sinTildes(a.join(" ")); return palabras.every(p => txt.includes(p)); })
+        .sort((a, b) => (![serie, s2].includes(a[3])) - (![serie, s2].includes(b[3]))).slice(0, 40);
+      res.innerHTML = encontrados.length ? encontrados.map((a, i) => `<div data-i="${i}"><b>${esc(a[0])}</b> ${esc(a[1])} <span class="gris">${esc(a[2])} ${esc(a[3])}</span></div>`).join("")
+        : `<div class="gris">No hay nada con eso</div>`;
+      res.hidden = false;
+    };
+    res.onclick = e => {
+      const d = e.target.closest("[data-i]"); if (!d) return;
+      const [codigo, descripcion, color, serie, unidad] = encontrados[+d.dataset.i];
+      h.accesorios.push({codigo, descripcion, color, serie, unidad, cantidad: 1});
+      dibujar();
+    };
+    if (!nuevo) $("#b-quitar").onclick = () => {
+      if (!confirm("¿Quitar este hueco?")) return;
+      o.huecos.splice(vista.i, 1); if (o.enviada) o.cambiada = true; guardar(); ir("obra", {id: o.id});
+    };
+  };
+
   $("#b-cancelar").onclick = () => ir("obra", {id: o.id});
-  if (!nuevo) $("#b-quitar").onclick = () => {
-    if (!confirm("¿Quitar este hueco?")) return;
-    o.huecos.splice(vista.i, 1); if (o.enviada) o.cambiada = true; guardar(); ir("obra", {id: o.id});
-  };
   $("#b-listo").onclick = () => {
-    leerMedidas();
-    const t = tipoDe(h.tipo);
-    const faltan = medidasDe(t).filter(k => ["A", "B"].includes(k) && !h.medidas[k]);
+    document.querySelectorAll("[data-k]").forEach(el => { if (el.tagName !== "SELECT" && el.type !== "checkbox") poner(el.dataset.k, el); });
+    const t = tipoDe(h.tipo), ms = medidasDe(t);
+    const faltan = ms.filter(k => ["A", "B"].includes(k) && !h.medidas[k]);
     if (faltan.length && !confirm("Falta " + faltan.map(k => k === "A" ? "el alto" : "el ancho").join(" y ") + ". ¿Guardarlo igualmente?")) return;
-    for (const k of Object.keys(h.medidas)) if (!medidasDe(t).includes(k)) delete h.medidas[k];
-    h.cantidad = Math.max(1, Math.round(+$("#h-cantidad").value || 1));
-    h.color = $("#h-color").value; h.ubicacion = $("#h-ubicacion").value.trim(); h.notas = $("#h-notas").value.trim();
+    if (t.clase === "herrajes" && !h.accesorios.length && !confirm("No has puesto ningún herraje. ¿Guardarlo igualmente?")) return;
+    for (const k of Object.keys(h.medidas)) if (!ms.includes(k)) delete h.medidas[k];
     if (nuevo) o.huecos.push(h); else o.huecos[vista.i] = h;
     if (o.enviada) o.cambiada = true;
     guardar(); ir("obra", {id: o.id});
   };
-  if (nuevo) setTimeout(() => document.querySelector('[data-medida="B"]')?.focus(), 50);
+  dibujar();
+  if (nuevo) setTimeout(() => document.querySelector('[data-k="m.B"]')?.focus(), 50);
 }
 
 async function enviar(o) {
