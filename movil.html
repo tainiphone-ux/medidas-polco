@@ -28,6 +28,7 @@
   header img { height:34px; }
   header h1 { font-size:19px; margin:0; flex:1; }
   header button { background:#fff8; border:0; font-size:16px; padding:8px 12px; border-radius:10px; }
+  header button.activo { background:var(--texto); color:#fff; }
   main { padding:12px; max-width:640px; margin:0 auto; }
   .tarjeta { background:#fff; border:1px solid var(--borde); border-radius:14px; padding:14px; margin-bottom:12px; }
   label { display:block; font-size:14px; color:var(--suave); margin:10px 0 4px; }
@@ -84,7 +85,7 @@
 </style>
 </head>
 <body>
-<header><img src="logo_polco_amarillo.png" alt=""><h1 id="titulo">Medidas Polco</h1><button id="b-volver" hidden>‹ Volver</button></header>
+<header><img src="logo_polco_amarillo.png" alt=""><h1 id="titulo">Medidas Polco</h1><button id="b-dibujo" hidden>📐 Dibujo</button><button id="b-volver" hidden>‹ Volver</button></header>
 <main id="pantalla"></main>
 <div class="abajo" id="abajo"></div>
 
@@ -92,7 +93,8 @@
 <script src="movil_dibujo.js"></script>
 <script>
 "use strict";
-const GUARDA = "polco_obras_movil", QUIEN = "polco_quien_mide";
+const GUARDA = "polco_obras_movil", QUIEN = "polco_quien_mide", VER_DIBUJO = "polco_ver_dibujo";
+const verDibujo = () => localStorage.getItem(VER_DIBUJO) !== "no";
 let DATOS = null, obras = [], vista = {p: "lista"};
 let actual = null;  // el hueco que se dibuja (lo usa el dibujo del ordenador para enseñar los tapajuntas que no lleva)
 const $ = s => document.querySelector(s);
@@ -143,6 +145,7 @@ function ir(p, extra = {}) { vista = {p, ...extra}; pintar(); window.scrollTo(0,
 
 function pintar() {
   $("#b-volver").hidden = vista.p === "lista";
+  $("#b-dibujo").hidden = true;  // solo en el hueco (pintarHueco lo enseña)
   if (!(localStorage.getItem(QUIEN) || "").trim()) return pintarBienvenida();
   ({lista: pintarLista, obra: pintarObra, hueco: pintarHueco})[vista.p]();
 }
@@ -329,7 +332,7 @@ function pintarHueco() {
     let html = `<div class="tarjeta"><div class="cats" id="cats">` +
       CATEGORIAS.filter(c => DATOS.tipos.some(x => c[2].includes(x.clase))).map(c =>
         `<button type="button" data-cat="${c[0]}" class="${c === cat ? "activa" : ""}">${esc(c[1])}</button>`).join("") + `</div></div>` +
-      (clave === "herrajes" ? "" : `<div class="tarjeta dibujo" id="dib"></div>`);
+      (clave === "herrajes" ? "" : `<div class="tarjeta dibujo" id="dib"${verDibujo() ? "" : " hidden"}></div>`);
     // 1 · ventana o puerta
     html += `<div class="tarjeta">${cab(titulo)}` +
       (series.length > 1 || clave !== "herrajes" ? `<label>Serie</label><select data-k="serie">${opc(series.map(s => [s, s]), t.serie)}</select>` : "") +
@@ -404,6 +407,10 @@ function pintarHueco() {
     const y = window.scrollY;
     $("#pantalla").innerHTML = html;
     window.scrollTo(0, y);
+    // botón «Dibujo» de arriba (07-12-2026, Valentín: «un boton arriba donde ponga dibujo cuando lo toco se ve el dibujo
+    // cuando lo vuelvo a dar se quita»); se recuerda para la próxima vez
+    $("#b-dibujo").hidden = clave === "herrajes";
+    $("#b-dibujo").classList.toggle("activo", verDibujo());
     pintarDibujo();
     eventos();
   };
@@ -433,7 +440,7 @@ function pintarHueco() {
     tj.quitados = [...q].sort((a, b) => a - b);
   };
   const pintarDibujo = () => {
-    const caja = $("#dib"); if (!caja) return;
+    const caja = $("#dib"); if (!caja || caja.hidden) return;
     const t = tipoDe(h.tipo);
     actual = {...h.medidas, bisagras: h.bisagras, manecilla: h.manecilla, tapajuntas: h.tapajuntas, enmarcado: h.enmarcado};
     const anexos = (h.anexos || []).filter(a => tipoDe(a.tipo)).map(a => ({tipo: tipoDe(a.tipo), m: a, donde: a.donde, junto: a.junto, alinear: a.alinear}));
@@ -536,6 +543,12 @@ function pintarHueco() {
     };
   };
 
+  $("#b-dibujo").onclick = () => {
+    localStorage.setItem(VER_DIBUJO, verDibujo() ? "no" : "si");
+    const caja = $("#dib"); if (caja) caja.hidden = !verDibujo();
+    $("#b-dibujo").classList.toggle("activo", verDibujo());
+    pintarDibujo();
+  };
   $("#b-cancelar").onclick = () => ir("obra", {id: o.id});
   $("#b-listo").onclick = () => {
     document.querySelectorAll("[data-k]").forEach(el => { if (el.tagName !== "SELECT" && el.type !== "checkbox") poner(el.dataset.k, el); });
