@@ -81,12 +81,21 @@
   .num-tj { display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; background:#34495e; color:#fff; font-size:13px; font-weight:700; }
   .num-tj.no { background:#fff; color:#34495e; border:1px solid #34495e; }
   .tarjeta.dibujo svg { max-width:100%; height:auto; max-height:28vh; }
+  .fotos { display:grid; grid-template-columns:repeat(2, 1fr); gap:10px; margin-top:8px; }
+  .foto { position:relative; }
+  .foto img { width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:10px; background:#e8edf2; display:block; }
+  .foto input { margin-top:4px; font-size:14px; padding:7px 9px; }
+  .foto .quitar { position:absolute; top:6px; right:6px; background:#fffe; }
+  .visor { position:fixed; inset:0; background:#000e; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; color:#fff; padding:12px; }
+  .visor img { max-width:100%; max-height:80vh; border-radius:8px; }
+  .visor p { margin:0; } .visor span { color:#bbb; font-size:14px; }
   [hidden] { display:none !important; }
 </style>
 </head>
 <body>
 <header><img src="logo_polco_amarillo.png" alt=""><h1 id="titulo">Medidas Polco</h1><button id="b-dibujo" hidden>📐 Dibujo</button><button id="b-volver" hidden>‹ Volver</button></header>
 <main id="pantalla"></main>
+<div id="visor" class="visor" hidden><img alt=""><p></p><span>Toca para cerrar</span></div>
 <div class="abajo" id="abajo"></div>
 
 <!-- el dibujo, el mismo que el del ordenador (lo saca movil.dibujo_js de index.html; 07-12-2026) -->
@@ -119,6 +128,39 @@ const primerTipo = clases => { const ts = DATOS.tipos.filter(t => clases.include
   const s = ordenSeries([...new Set(ts.map(t => t.serie))])[0]; return ts.find(t => t.serie === s); };
 
 function guardar() { localStorage.setItem(GUARDA, JSON.stringify(obras)); }
+// Fotos de la obra (08-12-2026, Valentín: «en la app del movil tienes que crear foto para guardar fotos de la obra»).
+// Se guardan en el propio móvil (IndexedDB, reducidas a 1600 px) y van dentro del archivo al enviar la obra;
+// el ordenador las pone en «Fotos/<nº cliente>/», una carpeta por obra.
+let _bd = null;
+function bdFotos() {
+  if (_bd) return _bd;
+  _bd = new Promise((ok, mal) => {
+    const r = indexedDB.open("polco_fotos", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("fotos", {keyPath: "id"});
+    r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
+  });
+  return _bd;
+}
+async function fotoBD(modo, f) {
+  const bd = await bdFotos();
+  return new Promise((ok, mal) => {
+    const t = bd.transaction("fotos", modo === "leer" ? "readonly" : "readwrite").objectStore("fotos");
+    const r = modo === "leer" ? t.get(f) : modo === "borrar" ? t.delete(f) : t.put(f);
+    r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error);
+  });
+}
+async function reducirFoto(archivo) {  // JPEG de 1600 px como mucho (unos 300 KB)
+  const url = URL.createObjectURL(archivo);
+  try {
+    const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.78);
+  } finally { URL.revokeObjectURL(url); }
+}
+async function borrarFotosDe(o) { for (const f of o.fotos || []) { try { await fotoBD("borrar", f.id); } catch {} } }
 function cargar() { try { obras = JSON.parse(localStorage.getItem(GUARDA) || "[]"); } catch { obras = []; } }
 const tipoDe = c => DATOS.tipos.find(t => t.codigo === c);
 const catDe = t => (t && CATEGORIAS.find(c => c[2].includes(t.clase))) || CATEGORIAS[0];
@@ -181,7 +223,7 @@ function pintarLista() {
       const marca = !o.enviada ? `<span class="marca">Sin enviar</span>` :
         o.cambiada ? `<span class="marca cambiada">Cambiada: envíala otra vez</span>` : `<span class="marca enviada">✔ Enviada</span>`;
       return `<div class="tarjeta obra" data-obra="${esc(o.id)}"><div class="info"><b>${esc(o.cliente.nombre || "Sin nombre")}</b>
-        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} trabajo${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div><div class="lado">${marca}<button type="button" class="papelera" data-borrar="${esc(o.id)}" aria-label="Borrar esta obra">🗑</button></div></div>`;
+        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} trabajo${o.huecos.length === 1 ? "" : "s"}${o.fotos?.length ? ` · ${o.fotos.length} foto${o.fotos.length === 1 ? "" : "s"}` : ""} · ${fecha(o.creada)}</span></div><div class="lado">${marca}<button type="button" class="papelera" data-borrar="${esc(o.id)}" aria-label="Borrar esta obra">🗑</button></div></div>`;
     }).join("") : `<div class="vacio">📏<br>Aún no hay obras en este móvil.<br>Pulsa «Obra nueva» para empezar.</div>`);
   $("#abajo").innerHTML = `<button class="boton amarillo" id="b-nueva">＋ Obra nueva</button>`;
   $("#b-cambiar-quien").onclick = e => {
@@ -195,7 +237,7 @@ function pintarLista() {
     const o = obras.find(x => x.id === b.dataset.borrar); if (!o) return;
     if (!confirm(`¿Borrar la obra «${o.cliente.nombre || "sin nombre"}» de este móvil?` +
                  (o.enviada && !o.cambiada ? "" : "\n\nOJO: " + (o.enviada ? "tiene cambios que no has enviado." : "aún no la has enviado al ordenador.")))) return;
-    obras = obras.filter(x => x !== o); guardar(); pintar();
+    borrarFotosDe(o); obras = obras.filter(x => x !== o); guardar(); pintar();
   });
   $("#b-nueva").onclick = () => {
     const o = {id: "m" + Date.now(), creada: new Date().toISOString(), cliente: {nombre: "", telefono: "", correo: "", direccion: ""},
@@ -222,6 +264,11 @@ function pintarObra() {
         <span class="gris">${esc(t ? t.descripcion : h.tipo)} · ${esc(h.tipo)}${["cristal", "herrajes"].includes(t?.clase) ? "" : " · " + esc(h.color)}${h.ubicacion ? " · " + esc(h.ubicacion) : ""}</span>${extrasHueco(h) ? `<br><span class="gris">${esc(extrasHueco(h))}</span>` : ""}</div><span>›</span></div>`;
     }).join("") : `<div class="vacio">Pulsa «Añadir trabajo» para meter la primera medida.</div>`) +
     `<button class="boton amarillo" id="b-hueco">＋ Añadir trabajo</button></div>` +
+    `<div class="tarjeta"><b>📷 Fotos de la obra (${(o.fotos || []).length})</b><div class="fotos" id="fotos">` +
+    (o.fotos || []).map((f, i) => `<div class="foto"><img data-ver="${i}" alt=""><input data-nota="${i}" value="${esc(f.nota)}" placeholder="Nota (dónde es)">` +
+      `<button type="button" class="quitar" data-quitar-foto="${i}">✕</button></div>`).join("") + `</div>` +
+    `<label class="boton claro" style="text-align:center;margin-top:10px">📷 Hacer o elegir fotos<input type="file" id="f-foto" accept="image/*" multiple hidden></label>` +
+    `<div class="gris" id="f-estado"></div></div>` +
     (o.enviada ? `<p class="gris">Enviada el ${fecha(o.enviada)}.${o.cambiada ? " Has cambiado algo después: vuelve a enviarla." : ""}</p>` : "") +
     `<button class="boton rojo" id="b-borrar">🗑 Borrar esta obra del móvil</button>`;
   $("#abajo").innerHTML = `<button class="boton verde" id="b-enviar">📤 Enviar al ordenador</button>`;
@@ -235,9 +282,39 @@ function pintarObra() {
   document.querySelectorAll("[data-hueco]").forEach(d => d.onclick = () => ir("hueco", {id: o.id, i: +d.dataset.hueco}));
   $("#b-borrar").onclick = () => {
     if (!confirm(`¿Borrar la obra «${o.cliente.nombre || "sin nombre"}» de este móvil?` + (o.enviada ? "" : "\n\nOJO: aún no la has enviado al ordenador."))) return;
-    obras = obras.filter(x => x !== o); guardar(); ir("lista");
+    borrarFotosDe(o); obras = obras.filter(x => x !== o); guardar(); ir("lista");
   };
   $("#b-enviar").onclick = () => enviar(o);
+  // fotos
+  o.fotos = o.fotos || [];
+  o.fotos.forEach((f, i) => fotoBD("leer", f.id).then(x => { const im = document.querySelector(`[data-ver="${i}"]`); if (im && x) im.src = x.datos; }).catch(() => {}));
+  $("#f-foto").onchange = async e => {
+    const archivos = [...e.target.files]; if (!archivos.length) return;
+    let hechas = 0;
+    for (const a of archivos) {
+      $("#f-estado").textContent = `Guardando foto ${++hechas} de ${archivos.length}…`;
+      try {
+        const id = "f" + Date.now() + Math.random().toString(36).slice(2, 6);
+        await fotoBD("poner", {id, obra: o.id, datos: await reducirFoto(a)});
+        o.fotos.push({id, nota: ""});
+      } catch { alert("No se ha podido guardar una de las fotos."); }
+    }
+    if (o.enviada) o.cambiada = true;
+    guardar(); try { navigator.storage?.persist?.(); } catch {}
+    const y = window.scrollY; pintar(); window.scrollTo(0, y);
+  };
+  document.querySelectorAll("[data-nota]").forEach(i => i.oninput = () => { o.fotos[+i.dataset.nota].nota = i.value; if (o.enviada) o.cambiada = true; guardar(); });
+  document.querySelectorAll("[data-quitar-foto]").forEach(b => b.onclick = async () => {
+    if (!confirm("¿Quitar esta foto?")) return;
+    const f = o.fotos.splice(+b.dataset.quitarFoto, 1)[0];
+    try { await fotoBD("borrar", f.id); } catch {}
+    if (o.enviada) o.cambiada = true;
+    guardar(); const y = window.scrollY; pintar(); window.scrollTo(0, y);
+  });
+  document.querySelectorAll("[data-ver]").forEach(im => im.onclick = () => {
+    if (!im.src) return;
+    $("#visor img").src = im.src; $("#visor p").textContent = o.fotos[+im.dataset.ver].nota || ""; $("#visor").hidden = false;
+  });
 }
 
 // Hueco: lo mismo que se elige en el programa del ordenador (07-12-2026, Valentín: «necesito que se pueda elegir lo
@@ -570,7 +647,10 @@ async function enviar(o) {
   if (!o.huecos.length && !confirm("La obra no tiene ningún trabajo. ¿Enviarla igualmente?")) return;
   const ahora = new Date();
   const paquete = {tipo_archivo: "obra_movil_polco", version: 1, id: o.id, creada: o.creada, enviada: ahora.toISOString(),
-                   tomada_por: localStorage.getItem(QUIEN) || "", cliente: o.cliente, notas: o.notas, huecos: o.huecos};
+                   tomada_por: localStorage.getItem(QUIEN) || "", cliente: o.cliente, notas: o.notas, huecos: o.huecos, fotos: []};
+  for (const f of o.fotos || []) {  // las fotos van dentro del archivo
+    try { const x = await fotoBD("leer", f.id); if (x) paquete.fotos.push({nota: f.nota || "", datos: x.datos}); } catch {}
+  }
   const limpio = (o.cliente.nombre || "sin nombre").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w\- ]+/g, "").trim().slice(0, 40);
   const sello = ahora.toISOString().slice(0, 16).replace("T", " ").replace(":", "");
   const nombre = `Obra movil ${limpio} ${sello}.json`;
@@ -589,6 +669,7 @@ async function enviar(o) {
   o.enviada = ahora.toISOString(); o.cambiada = false; guardar(); pintar();
 }
 
+$("#visor").onclick = () => $("#visor").hidden = true;
 $("#b-volver").onclick = () => vista.p === "hueco" ? ir("obra", {id: vista.id}) : ir("lista");
 
 (async function inicio() {
