@@ -181,7 +181,7 @@ function pintarLista() {
       const marca = !o.enviada ? `<span class="marca">Sin enviar</span>` :
         o.cambiada ? `<span class="marca cambiada">Cambiada: envíala otra vez</span>` : `<span class="marca enviada">✔ Enviada</span>`;
       return `<div class="tarjeta obra" data-obra="${esc(o.id)}"><div class="info"><b>${esc(o.cliente.nombre || "Sin nombre")}</b>
-        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} hueco${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div><div class="lado">${marca}<button type="button" class="papelera" data-borrar="${esc(o.id)}" aria-label="Borrar esta obra">🗑</button></div></div>`;
+        <span class="gris">${esc(o.cliente.direccion || "")}${o.cliente.direccion ? " · " : ""}${o.huecos.length} trabajo${o.huecos.length === 1 ? "" : "s"} · ${fecha(o.creada)}</span></div><div class="lado">${marca}<button type="button" class="papelera" data-borrar="${esc(o.id)}" aria-label="Borrar esta obra">🗑</button></div></div>`;
     }).join("") : `<div class="vacio">📏<br>Aún no hay obras en este móvil.<br>Pulsa «Obra nueva» para empezar.</div>`);
   $("#abajo").innerHTML = `<button class="boton amarillo" id="b-nueva">＋ Obra nueva</button>`;
   $("#b-cambiar-quien").onclick = e => {
@@ -214,14 +214,14 @@ function pintarObra() {
       <label>Correo electrónico</label><input id="c-correo" type="email" inputmode="email" autocapitalize="off" autocomplete="email" value="${esc(o.cliente.correo || "")}" placeholder="para mandarle el presupuesto">
       <label>Dirección de la obra</label><input id="c-direccion" value="${esc(o.cliente.direccion)}">
       <label>Notas de la obra</label><textarea id="c-notas" placeholder="Lo que haya que recordar">${esc(o.notas)}</textarea></div>` +
-    `<div class="tarjeta"><b>Huecos medidos (${o.huecos.length})</b>` +
+    `<div class="tarjeta"><b>Trabajos (${o.huecos.length})</b>` +
     (o.huecos.length ? o.huecos.map((h, i) => {
       const t = tipoDe(h.tipo);
       return `<div class="hueco" data-hueco="${i}"><span class="n">${i + 1}</span><div class="info">
         <span class="medida">${esc(textoMedidas(h))}</span>${h.cantidad > 1 ? ` <b>× ${h.cantidad}</b>` : ""}<br>
         <span class="gris">${esc(t ? t.descripcion : h.tipo)} · ${esc(h.tipo)}${["cristal", "herrajes"].includes(t?.clase) ? "" : " · " + esc(h.color)}${h.ubicacion ? " · " + esc(h.ubicacion) : ""}</span>${extrasHueco(h) ? `<br><span class="gris">${esc(extrasHueco(h))}</span>` : ""}</div><span>›</span></div>`;
-    }).join("") : `<div class="vacio">Pulsa «Añadir hueco» para meter la primera medida.</div>`) +
-    `<button class="boton amarillo" id="b-hueco">＋ Añadir hueco</button></div>` +
+    }).join("") : `<div class="vacio">Pulsa «Añadir trabajo» para meter la primera medida.</div>`) +
+    `<button class="boton amarillo" id="b-hueco">＋ Añadir trabajo</button></div>` +
     (o.enviada ? `<p class="gris">Enviada el ${fecha(o.enviada)}.${o.cambiada ? " Has cambiado algo después: vuelve a enviarla." : ""}</p>` : "") +
     `<button class="boton rojo" id="b-borrar">🗑 Borrar esta obra del móvil</button>`;
   $("#abajo").innerHTML = `<button class="boton verde" id="b-enviar">📤 Enviar al ordenador</button>`;
@@ -313,8 +313,8 @@ function pintarHueco() {
                                  : JSON.parse(JSON.stringify(o.huecos[vista.i])));
   if (!h.tipo || !tipoDe(h.tipo)) h.tipo = primerTipo(CATEGORIAS[0][2]).codigo;  // la AL14, como en el ordenador
   let cat = catDe(tipoDe(h.tipo));
-  $("#titulo").textContent = nuevo ? `Hueco ${o.huecos.length + 1}` : `Hueco ${vista.i + 1}`;
-  $("#abajo").innerHTML = `<button class="boton claro" id="b-cancelar">Cancelar</button><button class="boton amarillo" id="b-listo">✔ Guardar hueco</button>`;
+  $("#titulo").textContent = nuevo ? `Trabajo ${o.huecos.length + 1}` : `Trabajo ${vista.i + 1}`;
+  $("#abajo").innerHTML = `<button class="boton claro" id="b-cancelar">Cancelar</button><button class="boton amarillo" id="b-listo">✔ Guardar trabajo</button>`;
 
   const dibujar = () => {
     const t = tipoDe(h.tipo), [clave, , clases, titulo, lleva_cristal, piezas] = cat;
@@ -402,8 +402,8 @@ function pintarHueco() {
       h.accesorios.map((a, i) => `<div class="acc"><div class="info"><b>${esc(a.codigo)}</b> ${esc(a.descripcion)} <span class="gris">${esc(a.color)}</span></div>` +
         `<input class="num" type="text" inputmode="decimal" data-k="acc.${i}" value="${String(a.cantidad).replace(".", ",")}"><span class="gris">${esc(a.unidad)}</span>` +
         `<button type="button" class="quitar" data-quitar-acc="${i}">✕</button></div>`).join("") + `</div>`;
-    html += `<div class="tarjeta"><label style="margin-top:0">Notas</label><textarea data-k="notas" placeholder="Lo que haya que recordar de este hueco">${esc(h.notas)}</textarea></div>` +
-      (nuevo ? "" : `<button class="boton rojo" id="b-quitar">Quitar este hueco</button>`);
+    html += `<div class="tarjeta"><label style="margin-top:0">Notas</label><textarea data-k="notas" placeholder="Lo que haya que recordar de este trabajo">${esc(h.notas)}</textarea></div>` +
+      (nuevo ? "" : `<button class="boton rojo" id="b-quitar">Quitar este trabajo</button>`);
     const y = window.scrollY;
     $("#pantalla").innerHTML = html;
     window.scrollTo(0, y);
@@ -538,7 +538,7 @@ function pintarHueco() {
       dibujar();
     };
     if (!nuevo) $("#b-quitar").onclick = () => {
-      if (!confirm("¿Quitar este hueco?")) return;
+      if (!confirm("¿Quitar este trabajo?")) return;
       o.huecos.splice(vista.i, 1); if (o.enviada) o.cambiada = true; guardar(); ir("obra", {id: o.id});
     };
   };
@@ -567,7 +567,7 @@ function pintarHueco() {
 
 async function enviar(o) {
   if (!o.cliente.nombre && !confirm("La obra no tiene nombre de cliente. ¿Enviarla igualmente?")) return;
-  if (!o.huecos.length && !confirm("La obra no tiene ningún hueco medido. ¿Enviarla igualmente?")) return;
+  if (!o.huecos.length && !confirm("La obra no tiene ningún trabajo. ¿Enviarla igualmente?")) return;
   const ahora = new Date();
   const paquete = {tipo_archivo: "obra_movil_polco", version: 1, id: o.id, creada: o.creada, enviada: ahora.toISOString(),
                    tomada_por: localStorage.getItem(QUIEN) || "", cliente: o.cliente, notas: o.notas, huecos: o.huecos};
